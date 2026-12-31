@@ -3,6 +3,7 @@ import { ArrowRight, Phone, Star, X } from 'lucide-react';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, GalleryPhoto, Language, Product, Review, SiteSettings } from '../types';
 import { buildTelHref } from '../utils/contact';
+import { isProductUnavailable } from '../utils/variants';
 import { ProductCard } from './ProductCard';
 
 interface HomeViewProps {
@@ -67,9 +68,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [visibleCategories]
   );
 
-  // Exclude sold items from Destacados and its fallback list!
+  // Exclude sold AND exhausted-variation items from Destacados and its fallback list!
   const availableProducts = useMemo(
-    () => products.filter((p) => p.status !== 'sold'),
+    () => products.filter((p) => !isProductUnavailable(p)),
     [products]
   );
   const featuredProducts = availableProducts.filter((p) => p.featured).slice(0, 8);

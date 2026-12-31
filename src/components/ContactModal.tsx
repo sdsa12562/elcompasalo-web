@@ -12,7 +12,11 @@ import {
   formatPrice,
   SelectedVariantSummary,
 } from '../utils/contact';
-import { translateVariantValue } from '../utils/variants';
+import {
+  getCompactVariantLabel,
+  getEffectiveProductAvailability,
+  translateVariantValue,
+} from '../utils/variants';
 
 interface ContactModalProps {
   open: boolean;
@@ -62,21 +66,35 @@ export const ContactModal: React.FC<ContactModalProps> = ({
 
   const selectionSummaryParts: string[] = [];
   if (activeProd?.selection?.unavailableSize) {
-    selectionSummaryParts.push(
-      `${translateVariantValue(activeProd.selection.unavailableSize, lang)} (${t.variantSoldOut})`
-    );
+    const label = getCompactVariantLabel(activeProd.selection.unavailableSize, lang);
+    const reasonText =
+      activeProd.selection.unavailableSizeReason === 'missing'
+        ? lang === 'es'
+          ? 'no disponible'
+          : 'unavailable'
+        : t.variantSoldOut;
+    selectionSummaryParts.push(`${label} (${reasonText})`);
   } else if (activeProd?.selection?.size) {
-    selectionSummaryParts.push(translateVariantValue(activeProd.selection.size, lang));
+    selectionSummaryParts.push(getCompactVariantLabel(activeProd.selection.size, lang));
   }
   if (activeProd?.selection?.unavailableColor) {
-    selectionSummaryParts.push(
-      `${translateVariantValue(activeProd.selection.unavailableColor, lang)} (${t.variantSoldOut})`
-    );
+    const label = translateVariantValue(activeProd.selection.unavailableColor, lang);
+    const reasonText =
+      activeProd.selection.unavailableColorReason === 'missing'
+        ? lang === 'es'
+          ? 'no disponible'
+          : 'unavailable'
+        : t.variantSoldOut;
+    selectionSummaryParts.push(`${label} (${reasonText})`);
   } else if (activeProd?.selection?.color) {
     selectionSummaryParts.push(translateVariantValue(activeProd.selection.color, lang));
   }
 
-  const isProdSold = activeProd?.product.status === 'sold';
+  const effectiveProdAvail = activeProd
+    ? getEffectiveProductAvailability(activeProd.product)
+    : null;
+  const isProdSold = effectiveProdAvail === 'sold';
+  const isProdExhausted = effectiveProdAvail === 'variants_exhausted';
   const hasUnavailableVar = Boolean(
     activeProd?.selection?.unavailableSize || activeProd?.selection?.unavailableColor
   );
@@ -101,7 +119,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             </p>
             <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-white">
               {activeProd
-                ? isProdSold || hasUnavailableVar
+                ? isProdSold || isProdExhausted || hasUnavailableVar
                   ? t.askSimilarBtn
                   : t.howToBuyTitle
                 : context === 'custom_order'
@@ -140,7 +158,11 @@ export const ContactModal: React.FC<ContactModalProps> = ({
                 )}
                 <p className="text-[11px] font-semibold text-neutral-400 mt-0.5">
                   {activeProd.product.sku} ·{' '}
-                  {isProdSold ? t.statusSold : formatPrice(activeProd.product, lang)}
+                  {isProdSold
+                    ? t.statusSold
+                    : isProdExhausted
+                      ? t.variantSoldOut
+                      : formatPrice(activeProd.product, lang)}
                 </p>
               </div>
             </div>

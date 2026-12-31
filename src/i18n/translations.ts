@@ -97,8 +97,18 @@ export const TRANSLATIONS = {
       'Muy pronto publicaremos nuestros artículos aquí. Mientras tanto, llámanos o mándanos WhatsApp para conocer las piezas disponibles hoy.',
     categoryHiddenTitle: 'Esta categoría no está disponible actualmente',
     categoryHiddenDesc: 'Explora nuestras demás categorías disponibles en el catálogo.',
-    soldNotice:
+    soldNotice: 'Esta pieza ya se vendió. Pregúntanos por una similar.',
+    soldNoticeCustom:
       'Esta pieza ya se vendió, pero podemos conseguirte una similar o fabricarla sobre pedido.',
+    exhaustedNotice: 'Esta pieza está agotada por el momento. Pregúntanos por una similar.',
+    exhaustedNoticeCustom:
+      'Esta pieza está agotada por el momento, pero podemos conseguirte una similar o fabricarla sobre pedido.',
+    searchAllCatalogBtn: (n: number) =>
+      `Buscar en todo el catálogo (${n})`,
+    searchFoundElsewhere: (n: number) =>
+      `No hay coincidencias en esta categoría, pero encontramos ${n} ${
+        n === 1 ? 'resultado' : 'resultados'
+      } en todo el catálogo.`,
     soldAlternativesTitle: 'Ver piezas similares disponibles',
     madeToOrderMatchesTitle: 'También disponible sobre pedido',
     relatedTitle: 'También te puede interesar',
@@ -222,8 +232,18 @@ export const TRANSLATIONS = {
       'New pieces are being added soon. Call or message us on WhatsApp to ask about items available today.',
     categoryHiddenTitle: 'This category is not currently available',
     categoryHiddenDesc: 'Browse our other available categories in the catalog.',
-    soldNotice:
+    soldNotice: 'This piece has sold. Ask us about a similar one.',
+    soldNoticeCustom:
       'This piece has been sold, but we can source a similar one or make it custom to order.',
+    exhaustedNotice: 'This piece is currently sold out. Ask us about a similar one.',
+    exhaustedNoticeCustom:
+      'This piece is currently sold out, but we can source a similar one or make it custom to order.',
+    searchAllCatalogBtn: (n: number) =>
+      `Search all catalog (${n})`,
+    searchFoundElsewhere: (n: number) =>
+      `No matches in this category, but we found ${n} ${
+        n === 1 ? 'match' : 'matches'
+      } across the full catalog.`,
     soldAlternativesTitle: 'Similar available pieces',
     madeToOrderMatchesTitle: 'Also available made to order',
     relatedTitle: 'You may also like',

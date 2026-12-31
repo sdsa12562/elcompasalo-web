@@ -23,6 +23,7 @@ interface CfEventContext {
 }
 
 interface SupabaseProductPreview {
+  category_id: string;
   name_es: string;
   description_es: string;
   price_mode: 'exact' | 'from' | 'quote';
@@ -30,6 +31,10 @@ interface SupabaseProductPreview {
   images: string[] | null;
   sku: string;
   status: string;
+}
+
+interface SupabaseCategoryVisibility {
+  visible: boolean;
 }
 
 interface RewriterElement {
@@ -93,17 +98,17 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
   }
 
   try {
+    const headers = {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+      Accept: 'application/json',
+    };
+
     const apiUrl = `${supabaseUrl}/rest/v1/products?slug=eq.${encodeURIComponent(
       slug
-    )}&select=name_es,description_es,price_mode,price_usd,images,sku,status&limit=1`;
+    )}&select=category_id,name_es,description_es,price_mode,price_usd,images,sku,status&limit=1`;
 
-    const res = await fetch(apiUrl, {
-      headers: {
-        apikey: supabaseKey,
-        Authorization: `Bearer ${supabaseKey}`,
-        Accept: 'application/json',
-      },
-    });
+    const res = await fetch(apiUrl, { headers });
 
     if (!res.ok) {
       return response;
@@ -113,6 +118,21 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
     const product = rows?.[0];
     if (!product) {
       return response;
+    }
+
+    // Hidden-category guard: never leak public OpenGraph social previews for hidden categories!
+    if (product.category_id) {
+      const catUrl = `${supabaseUrl}/rest/v1/categories?id=eq.${encodeURIComponent(
+        product.category_id
+      )}&select=visible&limit=1`;
+      const catRes = await fetch(catUrl, { headers });
+      if (!catRes.ok) {
+        return response;
+      }
+      const catRows = (await catRes.json()) as SupabaseCategoryVisibility[];
+      if (catRows?.[0] && catRows[0].visible === false) {
+        return response;
+      }
     }
 
     const reqUrl = new URL(context.request.url);

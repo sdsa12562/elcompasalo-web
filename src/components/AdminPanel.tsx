@@ -69,6 +69,10 @@ import {
   getProductShareUrl,
   slugify,
 } from '../utils/contact';
+import {
+  getEffectiveProductAvailability,
+  getExhaustedVariationGroups,
+} from '../utils/variants';
 import { BrandLogo } from './BrandLogo';
 import { QrStudio } from './QrStudio';
 
@@ -175,6 +179,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [isDuplicateDraft, setIsDuplicateDraft] = useState(false);
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
   const [formError, setFormError] = useState('');
+  const [exhaustedPrompt, setExhaustedPrompt] = useState<{
+    sizesExhausted: boolean;
+    colorsExhausted: boolean;
+  } | null>(null);
   const [showSpecsEditor, setShowSpecsEditor] = useState(false);
   const [showEnglishFields, setShowEnglishFields] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -267,6 +275,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   ) => {
     productsScrollRef.current = window.scrollY;
     setFormError('');
+    setExhaustedPrompt(null);
     setIsDuplicateDraft(Boolean(options.duplicate));
     setSkuManuallyEdited(false);
     setShowEnglishFields(Boolean(options.showEnglish));
@@ -282,6 +291,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEditingProduct(null);
     setIsDuplicateDraft(false);
     setFormError('');
+    setExhaustedPrompt(null);
     requestAnimationFrame(() => {
       window.scrollTo({ top: restoreY, behavior: 'instant' as ScrollBehavior });
     });
@@ -313,6 +323,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ---------- Quick Inventory Actions (Explicit error checking on every mutation!) ----------
   const handleInlineStatusChange = async (product: Product, nextStatus: ProductStatus) => {
+    if (
+      (nextStatus === 'available' || nextStatus === 'last_one') &&
+      getExhaustedVariationGroups(product).hasAnyExhausted
+    ) {
+      openProductModal(
+        {
+          ...product,
+          status: nextStatus,
+          specs: product.specs.map((s) => ({ ...s })),
+          images: [...product.images],
+          variations: {
+            itemType: product.variations?.itemType || product.subCategory || '',
+            material: product.variations?.material || '',
+            width: product.variations?.width || '',
+            picturedFinish: product.variations?.picturedFinish || '',
+            sizes: (product.variations?.sizes || []).map((s) => ({ ...s })),
+            colors: (product.variations?.colors || []).map((c) => ({ ...c })),
+          },
+        },
+        { showEnglish: Boolean(product.nameEn || product.descriptionEn) }
+      );
+      setFormError(
+        'Todas las opciones de talla o acabado están marcadas como agotadas. Activa al menos una opción disponible para volver a publicarlo en existencia.'
+      );
+      return;
+    }
+
     try {
       await saveProduct({ ...product, status: nextStatus });
       await onRefreshData();
@@ -516,6 +553,66 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
   };
 
+  const commitSaveProduct = async (draftToSave: Product) => {
+    const normalizedName = draftToSave.nameEs.trim();
+    const normalizedSku = draftToSave.sku.trim().toUpperCase();
+
+    setSavingProduct(true);
+    try {
+      const cleanSpecs = draftToSave.specs.filter(
+        (s) => s.labelEs.trim() !== '' && s.valueEs.trim() !== ''
+      );
+
+      // Keep existing /producto/:slug URLs stable when editing; generate unique slug for new/duplicated drafts
+      const isExisting = products.some((p) => p.id === draftToSave.id);
+      const finalSlug =
+        isExisting && draftToSave.slug.trim()
+          ? draftToSave.slug.trim()
+          : generateUniqueSlug(products, normalizedName, normalizedSku, draftToSave.id);
+
+      const cleanVariations = draftToSave.variations
+        ? {
+            itemType: draftToSave.variations.itemType?.trim() || undefined,
+            material: draftToSave.variations.material?.trim() || undefined,
+            width: draftToSave.variations.width?.trim() || undefined,
+            picturedFinish: draftToSave.variations.picturedFinish?.trim() || undefined,
+            sizes: draftToSave.variations.sizes || [],
+            colors: draftToSave.variations.colors || [],
+          }
+        : undefined;
+
+      const toSave: Product = {
+        ...draftToSave,
+        nameEs: normalizedName,
+        sku: normalizedSku,
+        slug: finalSlug,
+        subtitleEs: draftToSave.subtitleEs?.trim() || undefined,
+        subtitleEn: draftToSave.subtitleEn?.trim() || undefined,
+        subCategory: cleanVariations?.itemType || draftToSave.subCategory,
+        priceUsd: draftToSave.priceMode === 'quote' ? null : draftToSave.priceUsd,
+        specs: cleanSpecs,
+        variations: cleanVariations,
+      };
+      await saveProduct(toSave);
+      await onRefreshData();
+      closeProductModal();
+      const statusToastMap: Record<ProductStatus, string> = {
+        available: 'Artículo guardado y publicado',
+        last_one: 'Artículo guardado como Última pieza',
+        custom_order: 'Artículo guardado como Sobre pedido',
+        sold: 'Artículo marcado como Vendido',
+      };
+      showToast(statusToastMap[toSave.status]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'No se pudo guardar el producto.';
+      setExhaustedPrompt(null);
+      setFormError(msg);
+      modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setSavingProduct(false);
+    }
+  };
+
   const handleSaveProductForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
@@ -548,53 +645,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return;
     }
 
-    setSavingProduct(true);
-    try {
-      const cleanSpecs = editingProduct.specs.filter(
-        (s) => s.labelEs.trim() !== '' && s.valueEs.trim() !== ''
-      );
-
-      // Keep existing /producto/:slug URLs stable when editing; generate unique slug for new/duplicated drafts
-      const isExisting = products.some((p) => p.id === editingProduct.id);
-      const finalSlug =
-        isExisting && editingProduct.slug.trim()
-          ? editingProduct.slug.trim()
-          : generateUniqueSlug(products, normalizedName, normalizedSku, editingProduct.id);
-
-      const cleanVariations = editingProduct.variations
-        ? {
-            itemType: editingProduct.variations.itemType?.trim() || undefined,
-            material: editingProduct.variations.material?.trim() || undefined,
-            width: editingProduct.variations.width?.trim() || undefined,
-            picturedFinish: editingProduct.variations.picturedFinish?.trim() || undefined,
-            sizes: editingProduct.variations.sizes || [],
-            colors: editingProduct.variations.colors || [],
-          }
-        : undefined;
-
-      const toSave: Product = {
-        ...editingProduct,
-        nameEs: normalizedName,
-        sku: normalizedSku,
-        slug: finalSlug,
-        subtitleEs: editingProduct.subtitleEs?.trim() || undefined,
-        subtitleEn: editingProduct.subtitleEn?.trim() || undefined,
-        subCategory: cleanVariations?.itemType || editingProduct.subCategory,
-        priceUsd: editingProduct.priceMode === 'quote' ? null : editingProduct.priceUsd,
-        specs: cleanSpecs,
-        variations: cleanVariations,
-      };
-      await saveProduct(toSave);
-      await onRefreshData();
-      closeProductModal();
-      showToast('Artículo guardado y publicado');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'No se pudo guardar el producto.';
-      setFormError(msg);
-      modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    } finally {
-      setSavingProduct(false);
+    // Prompt the seller if status is Disponible / Última pieza while ANY nonempty variation group has 0 available options!
+    if (editingProduct.status === 'available' || editingProduct.status === 'last_one') {
+      const { sizesExhausted, colorsExhausted, hasAnyExhausted } =
+        getExhaustedVariationGroups(editingProduct);
+      if (hasAnyExhausted) {
+        setExhaustedPrompt({ sizesExhausted, colorsExhausted });
+        return;
+      }
     }
+
+    await commitSaveProduct(editingProduct);
   };
 
   // ---------- Dynamic Category Manager Handlers ----------
@@ -1097,7 +1158,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="space-y-3 lg:space-y-2">
                 {visibleProducts.map((p, idx) => {
                   const cat = catMap[p.categoryId];
-                  const isSold = p.status === 'sold';
+                  const effectiveAvail = getEffectiveProductAvailability(p);
+                  const isSold = effectiveAvail === 'sold';
+                  const isExhausted = effectiveAvail === 'variants_exhausted';
                   const menuOpen = openMenuId === p.id;
                   const openDownward = idx < 2;
 
@@ -1105,7 +1168,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div
                       key={p.id}
                       className={`bg-white border p-3.5 lg:py-3 lg:px-4 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:gap-4 ${
-                        isSold ? 'border-red-200 bg-red-50/15' : 'border-neutral-200'
+                        isSold
+                          ? 'border-red-200 bg-red-50/15'
+                          : isExhausted
+                            ? 'border-amber-300 bg-amber-50/25'
+                            : 'border-neutral-200'
                       }`}
                     >
                       {/* Thumbnail + Full SKU + Full Title (+ Mobile Price) */}
@@ -1114,7 +1181,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           src={p.images[0] || cat?.coverImage || '/images/montura-charra.jpg'}
                           alt={p.nameEs}
                           className={`w-16 h-16 lg:w-14 lg:h-14 object-contain bg-white border border-neutral-100 p-1 shrink-0 ${
-                            isSold ? 'grayscale opacity-50' : ''
+                            isSold || isExhausted ? 'grayscale opacity-50' : ''
                           }`}
                         />
                         <div className="min-w-0 flex-1">
@@ -1128,6 +1195,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             {isSold && (
                               <span className="px-1.5 py-0.5 text-[10px] font-extrabold uppercase bg-red-600 text-white">
                                 Vendido
+                              </span>
+                            )}
+                            {isExhausted && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold uppercase bg-amber-600 text-white">
+                                Agotado (sin opciones)
                               </span>
                             )}
                           </div>
@@ -1153,15 +1225,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         {formatPrice(p, 'es')}
                       </p>
 
-                      {/* Controls: Bottom Row on Mobile, Right-Side Inline Controls on Desktop */}
-                      <div className="grid grid-cols-[1fr_1fr_auto] lg:flex lg:items-center gap-2 pt-2.5 lg:pt-0 border-t lg:border-t-0 border-neutral-100 items-stretch shrink-0">
+                      {/* Controls: Generous status width so "Última pieza" never clips even at 360px */}
+                      <div className="grid grid-cols-[minmax(0,1.45fr)_auto_auto] lg:flex lg:items-center gap-2 pt-2.5 lg:pt-0 border-t lg:border-t-0 border-neutral-100 items-stretch shrink-0">
                         <select
                           aria-label={`Estado de ${p.nameEs}`}
                           value={p.status}
                           onChange={(e) =>
                             handleInlineStatusChange(p, e.target.value as ProductStatus)
                           }
-                          className={`w-full lg:w-36 h-full px-3 py-2.5 lg:py-2 text-xs font-bold border cursor-pointer ${statusSelectStyle(
+                          className={`w-full min-w-0 lg:w-36 h-full px-2.5 sm:px-3 py-2.5 lg:py-2 text-xs font-bold border cursor-pointer ${statusSelectStyle(
                             p.status
                           )}`}
                         >
@@ -1199,7 +1271,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               { showEnglish: Boolean(p.nameEn || p.descriptionEn) }
                             )
                           }
-                          className="py-2.5 lg:py-2 px-3 lg:px-4 text-xs font-bold bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-950 inline-flex items-center justify-center cursor-pointer transition-colors"
+                          className="py-2.5 lg:py-2 px-3 sm:px-4 text-xs font-bold bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-950 inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors"
                         >
                           Editar
                         </button>
@@ -1214,7 +1286,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               e.stopPropagation();
                               setOpenMenuId(menuOpen ? null : p.id);
                             }}
-                            className="h-full px-3 py-2.5 lg:py-2 bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-700 inline-flex items-center justify-center cursor-pointer transition-colors"
+                            className="h-full px-2.5 sm:px-3 py-2.5 lg:py-2 bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-700 inline-flex items-center justify-center cursor-pointer transition-colors"
                           >
                             <MoreHorizontal className="w-4 h-4" />
                           </button>
@@ -2591,6 +2663,67 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </button>
               </div>
             </form>
+
+            {/* Exhausted-Variations Decision Prompt (Marcar vendido / Sobre pedido / Revisar opciones) */}
+            {exhaustedPrompt && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="exhausted-prompt-title"
+                className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-4"
+              >
+                <div className="w-full max-w-sm bg-white border border-neutral-950 shadow-2xl p-5 sm:p-6 space-y-4 animate-modal-in">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="space-y-1.5">
+                      <h3
+                        id="exhausted-prompt-title"
+                        className="text-sm font-extrabold uppercase tracking-wider text-neutral-950"
+                      >
+                        No quedan opciones disponibles
+                      </h3>
+                      <p className="text-xs text-neutral-700 leading-relaxed">
+                        {exhaustedPrompt.sizesExhausted && exhaustedPrompt.colorsExhausted
+                          ? 'Todas las tallas y colores/acabados están marcados como agotados, pero el artículo sigue marcado en existencia.'
+                          : exhaustedPrompt.sizesExhausted
+                            ? 'Todas las opciones de talla están marcadas como agotadas, pero el artículo sigue marcado en existencia.'
+                            : 'Todas las opciones de color/acabado están marcadas como agotadas, pero el artículo sigue marcado en existencia.'}{' '}
+                        ¿Cómo deseas guardarlo?
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={savingProduct}
+                      onClick={() => commitSaveProduct({ ...editingProduct, status: 'sold' })}
+                      className="w-full py-3 px-4 bg-[#0a0a0a] text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800 cursor-pointer disabled:opacity-60"
+                    >
+                      Marcar vendido
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingProduct}
+                      onClick={() =>
+                        commitSaveProduct({ ...editingProduct, status: 'custom_order' })
+                      }
+                      className="w-full py-3 px-4 bg-white border border-neutral-950 text-neutral-950 text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-100 cursor-pointer disabled:opacity-60"
+                    >
+                      Sobre pedido
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingProduct}
+                      onClick={() => setExhaustedPrompt(null)}
+                      className="w-full py-2.5 px-4 border border-neutral-300 text-neutral-700 text-xs font-bold hover:bg-neutral-50 cursor-pointer"
+                    >
+                      Revisar opciones
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -5,7 +5,12 @@ import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language, Product } from '../types';
 import { CatalogNavOptions, SelectedVariantSummary } from '../utils/contact';
 import {
+  getCanonicalVariantKey,
+  getCompactVariantLabel,
+  getEffectiveProductAvailability,
+  getSizeSortOrder,
   getVariantGroupLabels,
+  isProductUnavailable,
   translateVariantValue,
   variantLabelMatches,
 } from '../utils/variants';
@@ -192,8 +197,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   const facetOptions = useMemo(() => {
     const types = new Set<string>();
-    const sizes = new Set<string>();
-    const colors = new Set<string>();
+    // Deduplicate equivalent size labels ("XL" and "Extra Grande (XL)") under one normalized key!
+    const sizesByKey = new Map<string, string>();
+    const colorsByKey = new Map<string, string>();
     const materials = new Set<string>();
 
     for (const p of categoryScopedProducts) {
@@ -204,17 +210,29 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     for (const p of typeScopedProducts) {
       if (p.variations?.material) materials.add(p.variations.material);
       for (const s of p.variations?.sizes || []) {
-        if (s.label) sizes.add(s.label);
+        if (!s.label) continue;
+        const key = getCanonicalVariantKey(s.label);
+        if (!sizesByKey.has(key)) {
+          sizesByKey.set(key, s.label);
+        }
       }
       for (const c of p.variations?.colors || []) {
-        if (c.label) colors.add(c.label);
+        if (!c.label) continue;
+        const key = getCanonicalVariantKey(c.label);
+        if (!colorsByKey.has(key)) {
+          colorsByKey.set(key, c.label);
+        }
       }
     }
 
+    const sortedSizes = Array.from(sizesByKey.values()).sort(
+      (a, b) => getSizeSortOrder(a) - getSizeSortOrder(b)
+    );
+
     return {
       types: Array.from(types),
-      sizes: Array.from(sizes),
-      colors: Array.from(colors),
+      sizes: sortedSizes,
+      colors: Array.from(colorsByKey.values()),
       materials: Array.from(materials),
     };
   }, [categoryScopedProducts, typeScopedProducts]);
@@ -243,10 +261,42 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     onSelectCategory(nextCat);
   };
 
-  // Variant-aware matching + separation of made-to-order alternatives when Solo disponibles is active
-  const { primaryProducts, madeToOrderProducts } = useMemo(() => {
+  const matchesSearchQuery = (p: Product, normalizedQ: string): boolean => {
+    if (!normalizedQ) return true;
+    const cat = catMap[p.categoryId];
+    const haystack = [
+      p.nameEs,
+      p.nameEn || '',
+      p.subtitleEs || '',
+      p.subtitleEn || '',
+      p.descriptionEs,
+      p.descriptionEn || '',
+      p.sku,
+      p.subCategory || '',
+      p.variations?.itemType || '',
+      p.variations?.material || '',
+      ...(p.variations?.sizes || []).map(
+        (s) => `${s.label} ${translateVariantValue(s.label, 'en')} ${getCompactVariantLabel(s.label, 'es')}`
+      ),
+      ...(p.variations?.colors || []).map(
+        (c) => `${c.label} ${translateVariantValue(c.label, 'en')}`
+      ),
+      cat?.nameEs || '',
+      cat?.nameEn || '',
+      ...(cat?.searchAliases || []),
+    ]
+      .join(' ')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    return haystack.includes(normalizedQ);
+  };
+
+  // Shared availability + variant-aware matching (excludes exhausted-variation products under Solo disponibles!)
+  const { primaryProducts, madeToOrderProducts, crossCatalogMatchCount } = useMemo(() => {
     if (isSelectedCategoryHidden) {
-      return { primaryProducts: [], madeToOrderProducts: [] };
+      return { primaryProducts: [], madeToOrderProducts: [], crossCatalogMatchCount: 0 };
     }
 
     const q = search
@@ -257,7 +307,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
     const matchesBase = (p: Product) => {
       if (!matchesCategory(p)) return false;
-      if (availableOnly && p.status === 'sold') return false;
+      if (availableOnly && isProductUnavailable(p)) return false;
 
       if (selectedType) {
         const pType = p.variations?.itemType || p.subCategory || '';
@@ -293,32 +343,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         if (priceBand === 'over_500' && price < 500) return false;
       }
 
-      if (!q) return true;
-
-      const cat = catMap[p.categoryId];
-      const haystack = [
-        p.nameEs,
-        p.nameEn || '',
-        p.subtitleEs || '',
-        p.subtitleEn || '',
-        p.descriptionEs,
-        p.descriptionEn || '',
-        p.sku,
-        p.subCategory || '',
-        p.variations?.itemType || '',
-        p.variations?.material || '',
-        ...(p.variations?.sizes || []).map((s) => `${s.label} ${translateVariantValue(s.label, 'en')}`),
-        ...(p.variations?.colors || []).map((c) => `${c.label} ${translateVariantValue(c.label, 'en')}`),
-        cat?.nameEs || '',
-        cat?.nameEn || '',
-        ...(cat?.searchAliases || []),
-      ]
-        .join(' ')
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
-
-      return haystack.includes(q);
+      return matchesSearchQuery(p, q);
     };
 
     const sortList = (arr: Product[]) => {
@@ -337,16 +362,29 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     };
 
     const matched = products.filter(matchesBase);
+    const crossCount =
+      selectedCategory && q && matched.length === 0
+        ? products.filter(
+            (p) => (!availableOnly || !isProductUnavailable(p)) && matchesSearchQuery(p, q)
+          ).length
+        : 0;
+
     if (availableOnly) {
       return {
-        primaryProducts: sortList(matched.filter((p) => p.status !== 'custom_order')),
-        madeToOrderProducts: sortList(matched.filter((p) => p.status === 'custom_order')),
+        primaryProducts: sortList(
+          matched.filter((p) => getEffectiveProductAvailability(p) === 'in_stock')
+        ),
+        madeToOrderProducts: sortList(
+          matched.filter((p) => getEffectiveProductAvailability(p) === 'custom_order')
+        ),
+        crossCatalogMatchCount: crossCount,
       };
     }
 
     return {
       primaryProducts: sortList(matched),
       madeToOrderProducts: [],
+      crossCatalogMatchCount: crossCount,
     };
   }, [
     products,
@@ -373,7 +411,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
    * show a clear badge on the card (e.g., "16″ agotada" / "16″ sold out").
    */
   const getSoldOutVariantNotice = (product: Product): string | undefined => {
-    if (availableOnly || product.status === 'sold') return undefined;
+    if (availableOnly || isProductUnavailable(product)) return undefined;
     const notes: string[] = [];
     if (selectedSize) {
       const matched = (product.variations?.sizes || []).find((s) =>
@@ -638,16 +676,15 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     {sizeLabel}:
                   </span>
                   {facetOptions.sizes.map((sz) => {
-                    const shortLabel = sz.match(/\(([^)]+)\)/)?.[1] || sz;
-                    const displaySz =
-                      lang === 'en' ? translateVariantValue(shortLabel, 'en') : shortLabel;
+                    const displaySz = getCompactVariantLabel(sz, lang);
+                    const canonicalValue = getCompactVariantLabel(sz, 'es');
                     const active = selectedSize !== '' && variantLabelMatches(sz, selectedSize);
                     return (
                       <button
-                        key={sz}
+                        key={getCanonicalVariantKey(sz)}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setSelectedSize(active ? '' : sz)}
+                        onClick={() => setSelectedSize(active ? '' : canonicalValue)}
                         className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#0a0a0a] text-white border-[#0a0a0a] ring-2 ring-neutral-950/15'
@@ -847,15 +884,34 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="py-16 text-center border border-dashed border-neutral-300 bg-neutral-50">
-              <p className="text-sm font-semibold text-neutral-700">{t.noProductsFound}</p>
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="mt-4 px-5 py-2.5 bg-neutral-950 text-white text-xs font-bold uppercase tracking-wider hover:bg-neutral-800 transition-colors cursor-pointer"
-              >
-                {t.clearFilters}
-              </button>
+            <div className="py-16 px-5 text-center border border-dashed border-neutral-300 bg-neutral-50 space-y-3">
+              <p className="text-sm font-semibold text-neutral-800">
+                {crossCatalogMatchCount > 0
+                  ? t.searchFoundElsewhere(crossCatalogMatchCount)
+                  : t.noProductsFound}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                {crossCatalogMatchCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectCategory(undefined, { search: search.trim() })}
+                    className="px-5 py-2.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800 transition-colors cursor-pointer"
+                  >
+                    {t.searchAllCatalogBtn(crossCatalogMatchCount)}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className={`px-5 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                    crossCatalogMatchCount > 0
+                      ? 'border border-neutral-300 bg-white text-neutral-900 hover:border-neutral-950'
+                      : 'bg-neutral-950 text-white hover:bg-neutral-800'
+                  }`}
+                >
+                  {t.clearFilters}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -973,18 +1029,19 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <div className="flex flex-wrap gap-1.5">
                   {facetOptions.sizes.map((sz) => {
                     const active = selectedSize !== '' && variantLabelMatches(sz, selectedSize);
+                    const canonicalValue = getCompactVariantLabel(sz, 'es');
                     return (
                       <button
-                        key={sz}
+                        key={getCanonicalVariantKey(sz)}
                         type="button"
-                        onClick={() => setSelectedSize(active ? '' : sz)}
+                        onClick={() => setSelectedSize(active ? '' : canonicalValue)}
                         className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-neutral-950 text-white border-neutral-950'
                             : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
                         }`}
                       >
-                        {translateVariantValue(sz, lang)}
+                        {getCompactVariantLabel(sz, lang)}
                       </button>
                     );
                   })}

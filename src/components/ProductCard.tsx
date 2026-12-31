@@ -3,7 +3,7 @@ import { buildCategoryMap, DEFAULT_CATEGORIES } from '../data/categories';
 import { getT } from '../i18n/translations';
 import { Category, Language, Product } from '../types';
 import { formatPrice } from '../utils/contact';
-import { translateVariantValue } from '../utils/variants';
+import { getEffectiveProductAvailability, translateVariantValue } from '../utils/variants';
 
 interface ProductCardProps {
   product: Product;
@@ -26,7 +26,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const category = catMap[product.categoryId];
   const title = lang === 'en' && product.nameEn ? product.nameEn : product.nameEs;
   const priceText = formatPrice(product, lang);
-  const isSold = product.status === 'sold';
+  const effectiveAvail = getEffectiveProductAvailability(product);
+  const isSold = effectiveAvail === 'sold';
+  const isExhausted = effectiveAvail === 'variants_exhausted';
+  const isUnavailable = isSold || isExhausted;
   const mainImage = product.images[0] || category?.coverImage || '/images/montura-charra.jpg';
 
   // Crisp 1-line subtitle (matching Proposed Cards: e.g. "Caoba y miel" or "15″ · 15½″ · 16″")
@@ -40,28 +43,35 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     (product.variations?.material ? translateVariantValue(product.variations.material, lang) : '');
 
   const statusBadge = () => {
-    switch (product.status) {
-      case 'sold':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-neutral-950 text-white">
-            {t.statusSold}
-          </span>
-        );
-      case 'last_one':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-neutral-950 text-white">
-            {t.statusLastOne}
-          </span>
-        );
-      case 'custom_order':
-        return (
-          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-white text-neutral-950 border border-neutral-950">
-            {t.statusCustom}
-          </span>
-        );
-      default:
-        return null;
+    if (effectiveAvail === 'sold') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-neutral-950 text-white">
+          {t.statusSold}
+        </span>
+      );
     }
+    if (effectiveAvail === 'variants_exhausted') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-neutral-800 text-white">
+          {t.variantSoldOut}
+        </span>
+      );
+    }
+    if (effectiveAvail === 'custom_order') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-white text-neutral-950 border border-neutral-950">
+          {t.statusCustom}
+        </span>
+      );
+    }
+    if (product.status === 'last_one') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-neutral-950 text-white">
+          {t.statusLastOne}
+        </span>
+      );
+    }
+    return null;
   };
 
   return (
@@ -84,12 +94,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           alt={title}
           loading="lazy"
           className={`w-full h-full object-contain p-3 sm:p-4 transition-transform duration-300 group-hover:scale-105 ${
-            isSold ? 'opacity-50 grayscale' : ''
+            isUnavailable ? 'opacity-50 grayscale' : ''
           }`}
         />
 
         {statusBadge() && <div className="absolute top-2 left-2">{statusBadge()}</div>}
-        {!isSold && soldOutVariantNotice && (
+        {!isUnavailable && soldOutVariantNotice && (
           <div className="absolute bottom-2 left-2 right-2">
             <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-red-50/95 text-red-700 border border-red-200 max-w-full truncate">
               {soldOutVariantNotice}
@@ -111,7 +121,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <div className="mt-auto pt-2.5 flex items-baseline justify-between gap-2">
           <p
             className={`text-[14px] sm:text-[15px] font-extrabold tracking-tight ${
-              isSold ? 'line-through text-neutral-400' : 'text-neutral-950'
+              isUnavailable ? 'line-through text-neutral-400' : 'text-neutral-950'
             }`}
           >
             {priceText}

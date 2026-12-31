@@ -1,14 +1,21 @@
 import { CategoryId, Language, Product, SiteSettings } from '../types';
-import { getVariantGroupLabels, translateVariantValue } from './variants';
+import {
+  getCompactVariantLabel,
+  getEffectiveProductAvailability,
+  getVariantGroupLabels,
+  translateVariantValue,
+} from './variants';
 
 export interface SelectedVariantSummary {
   size?: string;
   color?: string;
   itemType?: string;
-  /** Set when the buyer opened a sold-out size (never drafted as available!) */
+  /** Set when buyer opened a sold-out or removed size (never drafted as available!) */
   unavailableSize?: string;
-  /** Set when the buyer opened a sold-out finish/color (never drafted as available!) */
+  unavailableSizeReason?: 'sold_out' | 'missing';
+  /** Set when buyer opened a sold-out or removed finish/color (never drafted as available!) */
   unavailableColor?: string;
+  unavailableColorReason?: 'sold_out' | 'missing';
 }
 
 export interface CatalogNavOptions {
@@ -36,6 +43,10 @@ export function formatPrice(product: Product, lang: Language): string {
   return `${formatted} USD`;
 }
 
+/**
+ * Preserves the buyer's requested size & finish in shared URLs — including
+ * missing or sold-out requested values — until the buyer deliberately picks another.
+ */
 export function getProductShareUrl(
   product: Product,
   settings: SiteSettings,
@@ -48,8 +59,10 @@ export function getProductShareUrl(
       ? window.location.origin
       : `https://${settings.domain}`;
   const params = new URLSearchParams();
-  if (selection?.size) params.set('talla', selection.size);
-  if (selection?.color) params.set('color', selection.color);
+  const sizeParam = selection?.size || selection?.unavailableSize;
+  const colorParam = selection?.color || selection?.unavailableColor;
+  if (sizeParam) params.set('talla', sizeParam);
+  if (colorParam) params.set('color', colorParam);
   const qs = params.toString();
   return `${origin}/producto/${product.slug}${qs ? `?${qs}` : ''}`;
 }
@@ -59,8 +72,10 @@ export function getLiveCurrentProductUrl(
   selection?: SelectedVariantSummary
 ): string {
   const params = new URLSearchParams();
-  if (selection?.size) params.set('talla', selection.size);
-  if (selection?.color) params.set('color', selection.color);
+  const sizeParam = selection?.size || selection?.unavailableSize;
+  const colorParam = selection?.color || selection?.unavailableColor;
+  if (sizeParam) params.set('talla', sizeParam);
+  if (colorParam) params.set('color', colorParam);
   const qs = params.toString();
   if (typeof window !== 'undefined') {
     return `${window.location.origin}/producto/${product.slug}${qs ? `?${qs}` : ''}`;
@@ -83,6 +98,27 @@ export function buildSmsHref(settings: SiteSettings, message: string): string {
   return `sms:+${digits}?&body=${encodeURIComponent(message)}`;
 }
 
+function getItemNounPhrase(
+  product: Product,
+  itemType: string | undefined,
+  lang: Language
+): string {
+  const rawType = (itemType || product.variations?.itemType || product.subCategory || '')
+    .trim()
+    .toLowerCase();
+  if (lang === 'en') {
+    if (rawType === 'collar') return `collar ${product.sku}`;
+    if (rawType.includes('correa') || rawType.includes('leash')) return `leash ${product.sku}`;
+    if (rawType === 'pechera') return `harness ${product.sku}`;
+    const name = product.nameEn || product.nameEs;
+    return `"${name}" (SKU: ${product.sku})`;
+  }
+  if (rawType === 'collar') return `el collar ${product.sku}`;
+  if (rawType.includes('correa') || rawType.includes('leash')) return `la correa ${product.sku}`;
+  if (rawType === 'pechera') return `la pechera ${product.sku}`;
+  return `"${product.nameEs}" (Código: ${product.sku})`;
+}
+
 export function buildProductInquiryMessage(
   product: Product,
   lang: Language,
@@ -94,30 +130,88 @@ export function buildProductInquiryMessage(
   const baseUrl = getProductShareUrl(product, settings);
   const url = getProductShareUrl(product, settings, selection);
   const { sizeLabel, colorLabel } = getVariantGroupLabels(product.categoryId, lang);
+  const effectiveAvailability = getEffectiveProductAvailability(product);
+  const itemPhrase = getItemNounPhrase(product, selection?.itemType, lang);
 
   // 1. Whole item sold: NEVER ask "¿Sigue disponible?" — ask for a similar piece instead
-  if (product.status === 'sold') {
+  if (effectiveAvailability === 'sold') {
     if (lang === 'en') {
       return `Hi! I saw that "${name}" (SKU: ${product.sku}) is already sold at Horse Accesorios El Compa Salo. Do you have something similar?\n${baseUrl}`;
     }
     return `¡Hola! Vi que la pieza "${name}" (Código: ${product.sku}) ya se vendió en Horse Accesorios El Compa Salo. ¿Tiene una parecida?\n${baseUrl}`;
   }
 
-  // 2. Requested variation is sold out: NEVER draft it as available — ask for a similar piece
-  if (selection?.unavailableSize || selection?.unavailableColor) {
-    const unavailParts: string[] = [];
-    if (selection.unavailableSize) {
-      unavailParts.push(translateVariantValue(selection.unavailableSize, lang));
-    }
-    if (selection.unavailableColor) {
-      unavailParts.push(translateVariantValue(selection.unavailableColor, lang));
-    }
-    const unavailText = unavailParts.join(' · ');
+  // 2. All options in a required variation group are exhausted: consistent with sold-out request!
+  if (effectiveAvailability === 'variants_exhausted') {
+    const reqSize = selection?.unavailableSize
+      ? getCompactVariantLabel(selection.unavailableSize, lang)
+      : '';
+    const reqColor = selection?.unavailableColor
+      ? translateVariantValue(selection.unavailableColor, lang)
+      : '';
+    const reqNote = [reqSize, reqColor].filter(Boolean).join(' · ');
 
     if (lang === 'en') {
-      return `Hi! I saw that "${name}" (SKU: ${product.sku}) is sold out in ${unavailText} at Horse Accesorios El Compa Salo. Do you have a similar piece available?\n${baseUrl}`;
+      return reqNote
+        ? `Hi! I saw that ${itemPhrase} is currently sold out in ${reqNote} at Horse Accesorios El Compa Salo. Do you have a similar piece available?\n${url}`
+        : `Hi! I saw that ${itemPhrase} is currently sold out at Horse Accesorios El Compa Salo. Do you have a similar piece available?\n${baseUrl}`;
     }
-    return `¡Hola! Vi que "${name}" (Código: ${product.sku}) ya está agotada en ${unavailText} en Horse Accesorios El Compa Salo. ¿Tiene alguna pieza similar disponible?\n${baseUrl}`;
+    return reqNote
+      ? `¡Hola! Vi que ${itemPhrase} está agotado en ${reqNote} en Horse Accesorios El Compa Salo. ¿Tiene alguna pieza similar disponible?\n${url}`
+      : `¡Hola! Vi que ${itemPhrase} está agotado en este momento en Horse Accesorios El Compa Salo. ¿Tiene alguna pieza similar disponible?\n${baseUrl}`;
+  }
+
+  // 3. Unavailable finish/color WHILE buyer has a valid size (e.g., ECS-P001 XL + sold-out Rosa Mexicano)
+  if (selection?.unavailableColor && selection?.size && !selection?.unavailableSize) {
+    const validSizeDisplay = getCompactVariantLabel(selection.size, lang);
+    const colorDisplay = translateVariantValue(selection.unavailableColor, lang);
+    const isMissingColor = selection.unavailableColorReason === 'missing';
+
+    if (lang === 'en') {
+      return isMissingColor
+        ? `Hi! I'm looking for ${itemPhrase} in ${validSizeDisplay}. I saw ${colorDisplay} is no longer available. What other colors do you have in ${validSizeDisplay}?\n${url}`
+        : `Hi! I'm looking for ${itemPhrase} in ${validSizeDisplay}. I saw ${colorDisplay} is sold out. What other colors do you have in ${validSizeDisplay}?\n${url}`;
+    }
+    return isMissingColor
+      ? `¡Hola! Busco ${itemPhrase} en ${validSizeDisplay}. Vi que ya no está disponible el ${colorDisplay}. ¿Qué otros colores tiene en ${validSizeDisplay}?\n${url}`
+      : `¡Hola! Busco ${itemPhrase} en ${validSizeDisplay}. Vi que se agotó el ${colorDisplay}. ¿Qué otros colores tiene en ${validSizeDisplay}?\n${url}`;
+  }
+
+  // 4. Requested size or finish is missing or sold out: preserve the buyer's requested value!
+  if (selection?.unavailableSize || selection?.unavailableColor) {
+    const unavailSizeDisplay = selection.unavailableSize
+      ? getCompactVariantLabel(selection.unavailableSize, lang)
+      : '';
+    const unavailColorDisplay = selection.unavailableColor
+      ? translateVariantValue(selection.unavailableColor, lang)
+      : '';
+    const validColorDisplay = selection.color
+      ? translateVariantValue(selection.color, lang)
+      : '';
+
+    // Missing (removed) size on an old shared link
+    if (selection.unavailableSize && selection.unavailableSizeReason === 'missing') {
+      const colorBit = unavailColorDisplay
+        ? ` (${unavailColorDisplay})`
+        : validColorDisplay
+          ? ` (${validColorDisplay})`
+          : '';
+      if (lang === 'en') {
+        return `Hi! I'm looking for ${itemPhrase} in ${unavailSizeDisplay}${colorBit}. I saw size ${unavailSizeDisplay} is no longer available. Do you have something similar in ${unavailSizeDisplay}?\n${url}`;
+      }
+      return `¡Hola! Busco ${itemPhrase} en ${unavailSizeDisplay}${colorBit}. Vi que la talla ${unavailSizeDisplay} ya no está disponible. ¿Tiene una pieza similar en ${unavailSizeDisplay}?\n${url}`;
+    }
+
+    // Sold-out size (or both size and color unavailable)
+    const unavailParts = [unavailSizeDisplay, unavailColorDisplay].filter(Boolean);
+    const unavailText = unavailParts.join(' · ');
+    const validExtra =
+      !selection.unavailableColor && validColorDisplay ? ` (${validColorDisplay})` : '';
+
+    if (lang === 'en') {
+      return `Hi! I saw that ${itemPhrase} is sold out in ${unavailText}${validExtra} at Horse Accesorios El Compa Salo. Do you have a similar piece available?\n${url}`;
+    }
+    return `¡Hola! Vi que ${itemPhrase} ya está agotada en ${unavailText}${validExtra} en Horse Accesorios El Compa Salo. ¿Tiene alguna pieza similar disponible?\n${url}`;
   }
 
   const variantParts: string[] = [];
@@ -136,7 +230,7 @@ export function buildProductInquiryMessage(
 
   const isQuote = product.priceMode === 'quote' || product.priceUsd === null;
 
-  // 3. Quote item: specifically ask for price and availability
+  // 5. Quote item: specifically ask for price and availability
   if (isQuote) {
     if (lang === 'en') {
       return `Hi! I'd like to ask for the price and availability of "${name}" (SKU: ${product.sku})${variantLine} at Horse Accesorios El Compa Salo.\n${url}`;
@@ -144,7 +238,7 @@ export function buildProductInquiryMessage(
     return `¡Hola! Quisiera consultar el precio y disponibilidad de "${name}" (Código: ${product.sku})${variantLine} en Horse Accesorios El Compa Salo.\n${url}`;
   }
 
-  // 4. Standard available item
+  // 6. Standard available item
   if (lang === 'en') {
     return `Hi! I'm interested in "${name}" (SKU: ${product.sku} · ${price})${variantLine} at Horse Accesorios El Compa Salo. Is it still available?\n${url}`;
   }
@@ -208,7 +302,6 @@ export function generateUniqueSku(
     if (m && m[1]) prefix = m[1];
   }
 
-  // Find highest numeric suffix already used for this prefix so SKUs stay clean & sequential
   let maxNum = 0;
   const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const numRegex = new RegExp(`^${escaped}(\\d+)$`);
@@ -226,7 +319,6 @@ export function generateUniqueSku(
     if (!taken.has(code)) return code;
   }
 
-  // Ultimate timestamp fallback
   return `${prefix}${Date.now().toString().slice(-6)}`;
 }
 

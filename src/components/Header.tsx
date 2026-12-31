@@ -3,6 +3,7 @@ import { Menu, Phone, Search, X } from 'lucide-react';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language, Product, SiteSettings } from '../types';
 import { formatPrice } from '../utils/contact';
+import { getEffectiveProductAvailability } from '../utils/variants';
 import { BrandLogo } from './BrandLogo';
 
 interface HeaderProps {
@@ -262,7 +263,10 @@ export const Header: React.FC<HeaderProps> = ({
             {quickMatches.length > 0 && (
               <div className="mt-2.5 border-t border-neutral-100 pt-2 divide-y divide-neutral-100">
                 {quickMatches.map((item) => {
-                  const isSold = item.status === 'sold';
+                  const eff = getEffectiveProductAvailability(item);
+                  const isSold = eff === 'sold';
+                  const isExhausted = eff === 'variants_exhausted';
+                  const isUnavailable = isSold || isExhausted;
                   return (
                     <button
                       key={item.id}
@@ -278,7 +282,7 @@ export const Header: React.FC<HeaderProps> = ({
                           src={item.images[0] || '/images/montura-charra.jpg'}
                           alt={item.nameEs}
                           className={`w-10 h-10 object-contain bg-white border border-neutral-200 p-0.5 shrink-0 ${
-                            isSold ? 'opacity-50 grayscale' : ''
+                            isUnavailable ? 'opacity-50 grayscale' : ''
                           }`}
                         />
                         <div className="min-w-0">
@@ -289,9 +293,9 @@ export const Header: React.FC<HeaderProps> = ({
                             <span className="text-[11px] font-mono text-neutral-400">
                               {item.sku}
                             </span>
-                            {isSold && (
+                            {isUnavailable && (
                               <span className="px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider bg-neutral-950 text-white">
-                                {t.statusSold}
+                                {isSold ? t.statusSold : t.variantSoldOut}
                               </span>
                             )}
                           </div>
@@ -299,7 +303,7 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
                       <span
                         className={`text-xs font-extrabold shrink-0 ${
-                          isSold ? 'line-through text-neutral-400' : 'text-neutral-900'
+                          isUnavailable ? 'line-through text-neutral-400' : 'text-neutral-900'
                         }`}
                       >
                         {formatPrice(item, lang)}

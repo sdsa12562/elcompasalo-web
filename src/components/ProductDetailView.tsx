@@ -26,7 +26,11 @@ import {
   SelectedVariantSummary,
 } from '../utils/contact';
 import {
+  getCompactVariantLabel,
+  getEffectiveProductAvailability,
   getVariantGroupLabels,
+  isProductInStock,
+  isProductUnavailable,
   translateVariantValue,
   variantLabelMatches,
 } from '../utils/variants';
@@ -47,25 +51,52 @@ interface ProductDetailViewProps {
 interface InitialOptionState {
   selected: string;
   unavailable: string | null;
+  unavailableReason: 'sold_out' | 'missing' | null;
 }
 
+/**
+ * Resolves size/finish from URL query params:
+ * - Only auto-selects the first available option when NO query param was provided.
+ * - If a supplied size/finish is sold out OR missing (removed from listing), preserves
+ *   the buyer's exact requested value until they deliberately tap an available option.
+ */
 function resolveOptionFromUrl(
   options: { label: string; available: boolean }[],
   paramKey: 'talla' | 'color'
 ): InitialOptionState {
-  const queryVal = new URLSearchParams(window.location.search).get(paramKey);
-  if (queryVal) {
-    const matched = options.find((o) => variantLabelMatches(o.label, queryVal));
+  const rawQuery = new URLSearchParams(window.location.search).get(paramKey)?.trim() || '';
+  if (rawQuery) {
+    const matched = options.find((o) => variantLabelMatches(o.label, rawQuery));
     if (matched) {
       if (matched.available) {
-        return { selected: matched.label, unavailable: null };
+        return { selected: matched.label, unavailable: null, unavailableReason: null };
       }
-      // Requested size/finish is sold out: NEVER draft it as available and do NOT silently switch
-      return { selected: '', unavailable: matched.label };
+      return { selected: '', unavailable: matched.label, unavailableReason: 'sold_out' };
     }
+    return { selected: '', unavailable: rawQuery, unavailableReason: 'missing' };
   }
   const firstAvail = options.find((o) => o.available)?.label || '';
-  return { selected: firstAvail, unavailable: null };
+  return { selected: firstAvail, unavailable: null, unavailableReason: null };
+}
+
+function getPluralItemLabel(
+  product: Product,
+  category: Category | undefined,
+  lang: Language
+): string {
+  const rawType = (product.variations?.itemType || product.subCategory || '').trim().toLowerCase();
+  if (lang === 'en') {
+    if (rawType === 'collar') return 'collars';
+    if (rawType.includes('correa') || rawType.includes('leash')) return 'leashes';
+    if (rawType === 'pechera') return 'harnesses';
+    if (product.categoryId === 'monturas') return 'saddles';
+    return category ? category.nameEn.toLowerCase() : 'items';
+  }
+  if (rawType === 'collar') return 'collares';
+  if (rawType.includes('correa') || rawType.includes('leash')) return 'correas';
+  if (rawType === 'pechera') return 'pecheras';
+  if (product.categoryId === 'monturas') return 'monturas';
+  return category ? category.nameEs.toLowerCase() : 'artículos';
 }
 
 export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
@@ -83,6 +114,11 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   const catMap = useMemo(() => buildCategoryMap(categories), [categories]);
   const category = catMap[product.categoryId];
 
+  const effectiveAvailability = getEffectiveProductAvailability(product);
+  const isSold = effectiveAvailability === 'sold';
+  const isVariantsExhausted = effectiveAvailability === 'variants_exhausted';
+  const isWholeUnavailable = isSold || isVariantsExhausted;
+
   const sizes = useMemo(() => product.variations?.sizes || [], [product.variations]);
   const colors = useMemo(() => product.variations?.colors || [], [product.variations]);
 
@@ -93,23 +129,33 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   const [requestedUnavailableSize, setRequestedUnavailableSize] = useState<string | null>(
     initialSizeState.unavailable
   );
+  const [requestedUnavailableSizeReason, setRequestedUnavailableSizeReason] = useState<
+    'sold_out' | 'missing' | null
+  >(initialSizeState.unavailableReason);
+
   const [selectedColor, setSelectedColor] = useState<string>(initialColorState.selected);
   const [requestedUnavailableColor, setRequestedUnavailableColor] = useState<string | null>(
     initialColorState.unavailable
   );
+  const [requestedUnavailableColorReason, setRequestedUnavailableColorReason] = useState<
+    'sold_out' | 'missing' | null
+  >(initialColorState.unavailableReason);
+
   const [activeIndex, setActiveIndex] = useState(0);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Re-initialize when navigating to a different product
+  // Re-initialize when navigating to a different product or when product variations change
   useEffect(() => {
     setActiveIndex(0);
     const sz = resolveOptionFromUrl(product.variations?.sizes || [], 'talla');
     const col = resolveOptionFromUrl(product.variations?.colors || [], 'color');
     setSelectedSize(sz.selected);
     setRequestedUnavailableSize(sz.unavailable);
+    setRequestedUnavailableSizeReason(sz.unavailableReason);
     setSelectedColor(col.selected);
     setRequestedUnavailableColor(col.unavailable);
+    setRequestedUnavailableColorReason(col.unavailableReason);
   }, [product.id, product.variations]);
 
   const hasUnavailableSelection = Boolean(requestedUnavailableSize || requestedUnavailableColor);
@@ -120,7 +166,9 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
       size: selectedSize || undefined,
       color: selectedColor || undefined,
       unavailableSize: requestedUnavailableSize || undefined,
+      unavailableSizeReason: requestedUnavailableSizeReason || undefined,
       unavailableColor: requestedUnavailableColor || undefined,
+      unavailableColorReason: requestedUnavailableColorReason || undefined,
     }),
     [
       product.variations?.itemType,
@@ -128,7 +176,9 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
       selectedSize,
       selectedColor,
       requestedUnavailableSize,
+      requestedUnavailableSizeReason,
       requestedUnavailableColor,
+      requestedUnavailableColorReason,
     ]
   );
 
@@ -137,7 +187,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
     onActiveSelectionChange(currentSelection);
   }, [currentSelection, onActiveSelectionChange]);
 
-  // Keep URL query params aligned with deliberate selection (or preserved unavailable query)
+  // Keep URL query params aligned with deliberate selection OR buyer's preserved unavailable request
   useEffect(() => {
     const params = new URLSearchParams();
     const urlSize = selectedSize || requestedUnavailableSize || '';
@@ -184,7 +234,6 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
     lang === 'en' && product.descriptionEn ? product.descriptionEn : product.descriptionEs;
   const priceText = formatPrice(product, lang);
   const inquiryMsg = buildProductInquiryMessage(product, lang, settings, currentSelection);
-  const isSold = product.status === 'sold';
 
   const { sizeLabel, colorLabel } = getVariantGroupLabels(product.categoryId, lang);
 
@@ -198,47 +247,234 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
     metaParts.push(translateVariantValue(product.variations.material, lang));
   }
 
-  const statusLabelMap = {
-    available: { label: t.statusAvailable, cls: 'text-neutral-600' },
-    last_one: { label: t.statusLastOne, cls: 'text-neutral-950 font-bold' },
-    custom_order: { label: t.statusCustom, cls: 'text-neutral-700' },
-    sold: { label: t.statusSold, cls: 'text-red-600 font-bold' },
-  }[product.status];
+  const statusDisplay = useMemo(() => {
+    if (effectiveAvailability === 'sold') {
+      return { label: t.statusSold, cls: 'text-red-600 font-bold' };
+    }
+    if (effectiveAvailability === 'variants_exhausted') {
+      return { label: t.variantSoldOut, cls: 'text-red-600 font-bold' };
+    }
+    if (effectiveAvailability === 'custom_order') {
+      return { label: t.statusCustom, cls: 'text-neutral-700 font-semibold' };
+    }
+    if (product.status === 'last_one') {
+      return { label: t.statusLastOne, cls: 'text-neutral-950 font-bold' };
+    }
+    return { label: t.statusAvailable, cls: 'text-neutral-600' };
+  }, [effectiveAvailability, product.status, t]);
 
   const picturedFinish = product.variations?.picturedFinish;
   const showFinishPhotoNote =
     !selectedColorObj?.imageUrl && Boolean(picturedFinish) && colors.length > 1;
 
-  // Compact active selection string (only AVAILABLE choices!)
-  const selectionBarText = [
-    selectedSize ? translateVariantValue(selectedSize, lang) : '',
-    selectedColor ? translateVariantValue(selectedColor, lang) : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  // Compact display labels for the mobile fixed bar (e.g., "XL · Miel / Turquesa" never clips!)
+  const compactValidSize = selectedSize ? getCompactVariantLabel(selectedSize, lang) : '';
+  const validColorDisplay = selectedColor ? translateVariantValue(selectedColor, lang) : '';
+  const compactUnavailSize = requestedUnavailableSize
+    ? getCompactVariantLabel(requestedUnavailableSize, lang)
+    : '';
+  const unavailColorDisplay = requestedUnavailableColor
+    ? translateVariantValue(requestedUnavailableColor, lang)
+    : '';
 
-  const unavailableDisplay = [
-    requestedUnavailableSize ? translateVariantValue(requestedUnavailableSize, lang) : '',
-    requestedUnavailableColor ? translateVariantValue(requestedUnavailableColor, lang) : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const selectionBarText = [compactValidSize, validColorDisplay].filter(Boolean).join(' · ');
 
-  // Action button label for finding available items matching the sold-out size/finish
-  const browseSimilarFilterLabel = useMemo(() => {
-    const val = unavailableDisplay;
-    if (product.categoryId === 'monturas') {
-      return lang === 'es' ? `Ver monturas de ${val}` : `See ${val} saddles`;
+  // Build explicit ES/EN unavailable notice text preserving available options on this listing
+  const unavailableNoticeHeadline = useMemo(() => {
+    const availSizes = sizes
+      .filter((s) => s.available)
+      .map((s) => getCompactVariantLabel(s.label, lang));
+    const availColors = colors
+      .filter((c) => c.available)
+      .map((c) => translateVariantValue(c.label, lang));
+
+    const lines: string[] = [];
+
+    if (requestedUnavailableSize) {
+      const isMissing = requestedUnavailableSizeReason === 'missing';
+      const isSaddle = product.categoryId === 'monturas';
+      if (lang === 'en') {
+        const noun = isSaddle ? 'Seat size' : 'Size';
+        const availNote = availSizes.length > 0 ? ` We have ${availSizes.join(', ')}.` : '';
+        lines.push(
+          isMissing
+            ? `${noun} ${compactUnavailSize} is no longer available.${availNote}`
+            : `${noun} ${compactUnavailSize} is sold out for this item.${availNote}`
+        );
+      } else {
+        const noun = isSaddle ? 'La medida' : 'La talla';
+        const availNote = availSizes.length > 0 ? ` Tenemos ${availSizes.join(', ')}.` : '';
+        lines.push(
+          isMissing
+            ? `${noun} ${compactUnavailSize} ya no está disponible.${availNote}`
+            : `${noun} ${compactUnavailSize} está agotada en esta pieza.${availNote}`
+        );
+      }
     }
-    const catName = category
-      ? lang === 'en'
-        ? category.nameEn.toLowerCase()
-        : category.nameEs.toLowerCase()
-      : lang === 'es'
-        ? 'artículos'
-        : 'items';
-    return lang === 'es' ? `Ver ${catName} en ${val}` : `See ${catName} in ${val}`;
-  }, [unavailableDisplay, product.categoryId, category, lang]);
+
+    if (requestedUnavailableColor) {
+      const isMissing = requestedUnavailableColorReason === 'missing';
+      const sizeCtx = compactValidSize
+        ? lang === 'en'
+          ? ` in ${compactValidSize}`
+          : ` en ${compactValidSize}`
+        : '';
+      if (lang === 'en') {
+        const availNote =
+          availColors.length > 0 ? ` Available colors: ${availColors.join(', ')}.` : '';
+        lines.push(
+          isMissing
+            ? `${unavailColorDisplay} is no longer available${sizeCtx}.${availNote}`
+            : `${unavailColorDisplay} is sold out${sizeCtx}.${availNote}`
+        );
+      } else {
+        const availNote =
+          availColors.length > 0 ? ` Colores disponibles: ${availColors.join(', ')}.` : '';
+        lines.push(
+          isMissing
+            ? `El acabado ${unavailColorDisplay} ya no está disponible${sizeCtx}.${availNote}`
+            : `El color ${unavailColorDisplay} está agotado${sizeCtx}.${availNote}`
+        );
+      }
+    }
+
+    return lines.join(' ');
+  }, [
+    sizes,
+    colors,
+    lang,
+    product.categoryId,
+    requestedUnavailableSize,
+    requestedUnavailableSizeReason,
+    requestedUnavailableColor,
+    requestedUnavailableColorReason,
+    compactUnavailSize,
+    compactValidSize,
+    unavailColorDisplay,
+  ]);
+
+  // Smart viable alternative button: ONLY shown when >= 1 real available match exists (never an empty grid!)
+  const viableAlternativeAction = useMemo((): {
+    label: string;
+    categoryId: CategoryId;
+    options: CatalogNavOptions;
+  } | null => {
+    if (!hasUnavailableSelection || isWholeUnavailable) return null;
+    const itemType = product.variations?.itemType || product.subCategory || undefined;
+    const pluralLabel = getPluralItemLabel(product, category, lang);
+
+    // Case 1: Requested size is missing or sold out -> search OTHER in-stock items of same category/type with that size
+    if (requestedUnavailableSize) {
+      const otherInStockMatches = allProducts.filter(
+        (p) =>
+          p.id !== product.id &&
+          p.categoryId === product.categoryId &&
+          isProductInStock(p) &&
+          (!itemType || variantLabelMatches(p.variations?.itemType || p.subCategory || '', itemType)) &&
+          (p.variations?.sizes || []).some(
+            (s) => variantLabelMatches(s.label, requestedUnavailableSize) && s.available
+          )
+      );
+
+      if (otherInStockMatches.length > 0) {
+        const label =
+          product.categoryId === 'monturas'
+            ? lang === 'es'
+              ? `Ver monturas de ${compactUnavailSize}`
+              : `See ${compactUnavailSize} saddles`
+            : lang === 'es'
+              ? `Ver ${pluralLabel} en ${compactUnavailSize}`
+              : `See ${pluralLabel} in ${compactUnavailSize}`;
+        return {
+          label,
+          categoryId: product.categoryId,
+          options: {
+            itemType,
+            size: requestedUnavailableSize,
+            availableOnly: true,
+          },
+        };
+      }
+      return null;
+    }
+
+    // Case 2: Requested finish/color is unavailable while buyer has a valid size -> preserve itemType + valid size (drop sold-out color!)
+    if (requestedUnavailableColor && selectedSize) {
+      const matchesInValidSize = allProducts.filter(
+        (p) =>
+          p.categoryId === product.categoryId &&
+          isProductInStock(p) &&
+          (!itemType || variantLabelMatches(p.variations?.itemType || p.subCategory || '', itemType)) &&
+          (p.variations?.sizes || []).some(
+            (s) => variantLabelMatches(s.label, selectedSize) && s.available
+          )
+      );
+
+      if (matchesInValidSize.length > 0) {
+        const label =
+          product.categoryId === 'monturas'
+            ? lang === 'es'
+              ? `Ver monturas de ${compactValidSize}`
+              : `See ${compactValidSize} saddles`
+            : lang === 'es'
+              ? `Ver ${pluralLabel} en ${compactValidSize}`
+              : `See ${pluralLabel} in ${compactValidSize}`;
+        return {
+          label,
+          categoryId: product.categoryId,
+          options: {
+            itemType,
+            size: selectedSize,
+            availableOnly: true,
+          },
+        };
+      }
+      return null;
+    }
+
+    // Case 3: Only finish/color unavailable (no size) -> only link if another in-stock piece offers that color
+    if (requestedUnavailableColor) {
+      const otherWithColor = allProducts.filter(
+        (p) =>
+          p.id !== product.id &&
+          p.categoryId === product.categoryId &&
+          isProductInStock(p) &&
+          (!itemType || variantLabelMatches(p.variations?.itemType || p.subCategory || '', itemType)) &&
+          (p.variations?.colors || []).some(
+            (c) => variantLabelMatches(c.label, requestedUnavailableColor) && c.available
+          )
+      );
+      if (otherWithColor.length > 0) {
+        return {
+          label:
+            lang === 'es'
+              ? `Ver ${pluralLabel} en ${unavailColorDisplay}`
+              : `See ${pluralLabel} in ${unavailColorDisplay}`,
+          categoryId: product.categoryId,
+          options: {
+            itemType,
+            color: requestedUnavailableColor,
+            availableOnly: true,
+          },
+        };
+      }
+    }
+
+    return null;
+  }, [
+    hasUnavailableSelection,
+    isWholeUnavailable,
+    product,
+    category,
+    lang,
+    allProducts,
+    requestedUnavailableSize,
+    requestedUnavailableColor,
+    selectedSize,
+    compactUnavailSize,
+    compactValidSize,
+    unavailColorDisplay,
+  ]);
 
   // Suppress blank spec rows publicly
   const visibleSpecs = useMemo(
@@ -251,29 +487,28 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
     [product.specs, lang]
   );
 
-  // Sold-item recommendations: strictly prioritize available items from the SAME category first!
+  // Sold / exhausted alternatives: strictly prioritize SAME category & truly in-stock items!
   const soldAlternatives = useMemo(() => {
-    if (!isSold) return [];
+    if (!isWholeUnavailable) return [];
     const sameCatAvail = allProducts.filter(
-      (p) => p.id !== product.id && p.categoryId === product.categoryId && p.status !== 'sold'
+      (p) => p.id !== product.id && p.categoryId === product.categoryId && !isProductUnavailable(p)
     );
     if (sameCatAvail.length > 0) return sameCatAvail.slice(0, 4);
 
-    // Only fall back to same group (horse or dog) if the category has zero other available items
     const productGroup = category?.group;
     const sameGroupAvail = allProducts.filter(
       (p) =>
         p.id !== product.id &&
-        p.status !== 'sold' &&
+        !isProductUnavailable(p) &&
         (!productGroup || catMap[p.categoryId]?.group === productGroup)
     );
     return sameGroupAvail.slice(0, 3);
-  }, [isSold, allProducts, product.id, product.categoryId, category?.group, catMap]);
+  }, [isWholeUnavailable, allProducts, product.id, product.categoryId, category?.group, catMap]);
 
-  // Related items: prioritize same-category available items (never unrelated featured saddles on dog gear!)
+  // Related items: same category first, strictly excluding sold & exhausted-variation items
   const related = useMemo(() => {
     const sameCat = allProducts.filter(
-      (p) => p.id !== product.id && p.categoryId === product.categoryId && p.status !== 'sold'
+      (p) => p.id !== product.id && p.categoryId === product.categoryId && !isProductUnavailable(p)
     );
     if (sameCat.length >= 2 || category?.group === 'perros') {
       return sameCat.slice(0, 4);
@@ -282,7 +517,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
       (p) =>
         p.id !== product.id &&
         p.categoryId !== product.categoryId &&
-        p.status !== 'sold' &&
+        !isProductUnavailable(p) &&
         (!category?.group || catMap[p.categoryId]?.group === category.group)
     );
     return [...sameCat, ...sameGroup].slice(0, 4);
@@ -330,6 +565,60 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
           desktop: category ? (lang === 'en' ? category.nameEn : category.nameEs) : t.backToCatalog,
         };
 
+  // Mobile sticky bar status text when an unavailable size/finish was requested
+  const stickyUnavailableLabel = useMemo(() => {
+    const parts: string[] = [];
+    if (requestedUnavailableSize) {
+      parts.push(
+        `${compactUnavailSize} ${
+          requestedUnavailableSizeReason === 'missing'
+            ? lang === 'es'
+              ? 'no disponible'
+              : 'unavailable'
+            : t.variantSoldOutFem
+        }`
+      );
+    } else if (compactValidSize) {
+      parts.push(compactValidSize);
+    }
+    if (requestedUnavailableColor) {
+      parts.push(
+        `${unavailColorDisplay} ${
+          requestedUnavailableColorReason === 'missing'
+            ? lang === 'es'
+              ? 'no disponible'
+              : 'unavailable'
+            : lang === 'es'
+              ? 'agotado'
+              : 'sold out'
+        }`
+      );
+    } else if (validColorDisplay) {
+      parts.push(validColorDisplay);
+    }
+    return parts.join(' · ');
+  }, [
+    requestedUnavailableSize,
+    requestedUnavailableSizeReason,
+    requestedUnavailableColor,
+    requestedUnavailableColorReason,
+    compactUnavailSize,
+    compactValidSize,
+    unavailColorDisplay,
+    validColorDisplay,
+    lang,
+    t.variantSoldOutFem,
+  ]);
+
+  // Sold / exhausted notice text (only promises custom manufacturing when product.customizable is true!)
+  const wholeUnavailableNoticeText = isSold
+    ? product.customizable
+      ? t.soldNoticeCustom
+      : t.soldNotice
+    : product.customizable
+      ? t.exhaustedNoticeCustom
+      : t.exhaustedNotice;
+
   return (
     <>
       <div className="bg-white min-h-screen animate-fade-up">
@@ -361,7 +650,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   alt={title}
                   onClick={() => setZoomOpen(true)}
                   className={`w-full h-full object-contain p-4 sm:p-6 cursor-zoom-in ${
-                    isSold ? 'opacity-60 grayscale' : ''
+                    isWholeUnavailable ? 'opacity-60 grayscale' : ''
                   }`}
                 />
                 <button
@@ -379,7 +668,6 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                 )}
               </div>
 
-              {/* Explicit finish photo caption for multi-finish items */}
               {showFinishPhotoNote && picturedFinish && (
                 <p className="text-[11.5px] text-neutral-500">
                   {t.picturedFinishPrefix}{' '}
@@ -438,22 +726,22 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                 <div className="mt-3 flex items-baseline justify-between gap-4">
                   <p
                     className={`text-lg sm:text-2xl font-extrabold tracking-tight ${
-                      isSold ? 'line-through text-neutral-400' : 'text-neutral-950'
+                      isWholeUnavailable ? 'line-through text-neutral-400' : 'text-neutral-950'
                     }`}
                   >
                     {priceText}
                   </p>
-                  <span className={`text-xs sm:text-sm ${statusLabelMap.cls}`}>
-                    {statusLabelMap.label}
+                  <span className={`text-xs sm:text-sm ${statusDisplay.cls}`}>
+                    {statusDisplay.label}
                   </span>
                 </div>
               </div>
 
-              {/* Whole-Item Sold Notice + Same-Category Available Alternatives */}
-              {isSold && (
+              {/* Whole-Item Sold OR Exhausted-Variations Notice + Same-Category Available Alternatives */}
+              {isWholeUnavailable && (
                 <div id="sold-alternatives" className="space-y-4 pt-1 scroll-mt-20">
                   <div className="p-4 bg-red-50 border-l-4 border-red-600 text-sm text-neutral-900 font-medium">
-                    {t.soldNotice}
+                    {wholeUnavailableNoticeText}
                   </div>
 
                   {soldAlternatives.length > 0 && (
@@ -503,8 +791,8 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                 </div>
               )}
 
-              {/* Sold-Out Variation Notice (e.g., opened ECS-M001 with ?talla=16″ or sold-out finish) */}
-              {!isSold && hasUnavailableSelection && (
+              {/* Missing or Sold-Out Requested Variation Notice (preserves buyer's original request!) */}
+              {!isWholeUnavailable && hasUnavailableSelection && (
                 <div
                   id="unavailable-variant-notice"
                   className="p-4 bg-amber-50/90 border border-amber-300 space-y-3"
@@ -512,32 +800,29 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   <div className="flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
                     <div className="text-xs sm:text-sm text-neutral-900 space-y-1">
-                      <p className="font-bold">
-                        {lang === 'es'
-                          ? `La opción ${unavailableDisplay} está agotada en esta pieza.`
-                          : `${unavailableDisplay} is currently sold out for this item.`}
-                      </p>
+                      <p className="font-bold leading-snug">{unavailableNoticeHeadline}</p>
                       <p className="text-neutral-700 text-xs">
                         {lang === 'es'
-                          ? 'Selecciona otra opción disponible abajo o busca otra pieza con esa medida/acabado.'
-                          : 'Choose an available option below, or browse other in-stock pieces matching that size/finish.'}
+                          ? 'Elige una opción disponible abajo si deseas cambiar, o contáctanos directamente.'
+                          : 'Pick an available option below to switch, or contact us directly.'}
                       </p>
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigateCatalog(product.categoryId, {
-                          size: requestedUnavailableSize || undefined,
-                          color: requestedUnavailableColor || undefined,
-                          availableOnly: true,
-                        })
-                      }
-                      className="px-3.5 py-2 bg-neutral-950 text-white text-xs font-bold hover:bg-neutral-800 transition-colors cursor-pointer"
-                    >
-                      {browseSimilarFilterLabel}
-                    </button>
+                    {viableAlternativeAction && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigateCatalog(
+                            viableAlternativeAction.categoryId,
+                            viableAlternativeAction.options
+                          )
+                        }
+                        className="px-3.5 py-2 bg-neutral-950 text-white text-xs font-bold hover:bg-neutral-800 transition-colors cursor-pointer"
+                      >
+                        {viableAlternativeAction.label}
+                      </button>
+                    )}
                     <a
                       href={buildWhatsAppHref(settings, inquiryMsg)}
                       target="_blank"
@@ -552,7 +837,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
               )}
 
               {/* Clean Variation Chips directly on white */}
-              {(sizes.length > 0 || colors.length > 0) && !isSold && (
+              {(sizes.length > 0 || colors.length > 0) && !isWholeUnavailable && (
                 <div className="space-y-4 pt-1">
                   {sizes.length > 0 && (
                     <div>
@@ -580,6 +865,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                               disabled={!opt.available}
                               onClick={() => {
                                 setRequestedUnavailableSize(null);
+                                setRequestedUnavailableSizeReason(null);
                                 setSelectedSize(opt.label);
                               }}
                               className={`min-w-[54px] px-4 py-2.5 text-xs sm:text-sm font-semibold border transition-colors text-left ${
@@ -632,6 +918,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                               disabled={!opt.available}
                               onClick={() => {
                                 setRequestedUnavailableColor(null);
+                                setRequestedUnavailableColorReason(null);
                                 setSelectedColor(opt.label);
                               }}
                               className={`px-4 py-2.5 text-xs sm:text-sm font-semibold border transition-colors ${
@@ -663,16 +950,20 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
               <div className="hidden lg:block pt-3 border-t border-neutral-200 space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="text-sm font-extrabold uppercase tracking-[0.1em] text-neutral-950">
-                    {isSold || hasUnavailableSelection ? t.askSimilarBtn : t.howToBuyTitle}
+                    {isWholeUnavailable || hasUnavailableSelection
+                      ? t.askSimilarBtn
+                      : t.howToBuyTitle}
                   </h2>
                   <span className="text-xs font-semibold text-neutral-600">
                     {isSold
                       ? `${product.sku} · ${t.statusSold}`
-                      : hasUnavailableSelection
-                        ? `${product.sku} · ${unavailableDisplay} (${t.variantSoldOut})`
-                        : selectionBarText
-                          ? `${product.sku} · ${selectionBarText}`
-                          : product.sku}
+                      : isVariantsExhausted
+                        ? `${product.sku} · ${t.variantSoldOut}`
+                        : hasUnavailableSelection
+                          ? `${product.sku} · ${stickyUnavailableLabel}`
+                          : selectionBarText
+                            ? `${product.sku} · ${selectionBarText}`
+                            : product.sku}
                   </span>
                 </div>
 
@@ -694,7 +985,9 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   >
                     <MessageCircle className="w-4 h-4 shrink-0" />
                     <span>
-                      {isSold || hasUnavailableSelection ? t.askSimilarBtn : t.whatsappNow}
+                      {isWholeUnavailable || hasUnavailableSelection
+                        ? t.askSimilarBtn
+                        : t.whatsappNow}
                     </span>
                   </a>
                 </div>
@@ -758,7 +1051,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                 </div>
               )}
 
-              {/* Appointments & Shipping Details (per-item custom order shown ONLY when product.customizable) */}
+              {/* Appointments & Shipping Details */}
               <div className="pt-4 border-t border-neutral-200 space-y-2">
                 <h3 className="text-xs font-extrabold uppercase tracking-[0.14em] text-neutral-950">
                   {t.deliveryBoxTitle}
@@ -809,46 +1102,46 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
         </div>
       </div>
 
-      {/* ==================== MOBILE STICKY BOTTOM CONTACT BAR (ALWAYS INCLUDES SKU!) ==================== */}
+      {/* ==================== MOBILE STICKY BOTTOM CONTACT BAR (COMPACT SIZE + 2-LINE SAFE, ALWAYS SHOWS SKU & FINISH!) ==================== */}
       <div
         id="mobile-product-sticky-bar"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-neutral-200 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] px-3.5 pt-2.5 pb-3 space-y-2.5"
       >
-        {/* Top micro-row: SKU + state/selection | SMS & Compartir */}
-        <div className="flex items-center justify-between gap-2 text-xs">
-          {isSold ? (
-            <div className="flex items-center gap-1.5 min-w-0 truncate">
+        {/* Top micro-row: SKU + compact size + full finish (wraps up to 2 clean lines!) | SMS & Compartir */}
+        <div className="flex items-start justify-between gap-2.5 text-xs leading-snug">
+          {isWholeUnavailable ? (
+            <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="font-mono font-bold text-neutral-950 shrink-0">{product.sku}</span>
               <span className="text-neutral-400">·</span>
-              <span className="font-bold text-red-600 shrink-0">{t.statusSold}</span>
+              <span className="font-bold text-red-600 shrink-0">
+                {isSold ? t.statusSold : t.variantSoldOut}
+              </span>
               <span className="text-neutral-400">·</span>
               <button
                 type="button"
                 onClick={scrollToSoldAlternatives}
-                className="font-bold underline text-neutral-900 truncate cursor-pointer"
+                className="font-bold underline text-neutral-900 cursor-pointer"
               >
                 {t.soldBarSeeSimilar}
               </button>
             </div>
           ) : hasUnavailableSelection ? (
-            <div className="flex items-center gap-1.5 min-w-0 truncate">
-              <span className="font-mono font-bold text-neutral-950 shrink-0">{product.sku}</span>
-              <span className="text-neutral-400">·</span>
-              <span className="font-bold text-amber-800 truncate">
-                {unavailableDisplay} {t.variantSoldOutFem}
-              </span>
+            <div className="min-w-0 flex-1 break-words line-clamp-2">
+              <span className="font-mono font-bold text-neutral-950">{product.sku}</span>
+              <span className="text-neutral-400 mx-1.5">·</span>
+              <span className="font-bold text-amber-800">{stickyUnavailableLabel}</span>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 min-w-0 truncate">
-              <span className="font-mono font-bold text-neutral-950 shrink-0">{product.sku}</span>
-              <span className="text-neutral-400">·</span>
-              <span className="font-bold text-neutral-950 truncate">
+            <div className="min-w-0 flex-1 break-words line-clamp-2">
+              <span className="font-mono font-bold text-neutral-950">{product.sku}</span>
+              <span className="text-neutral-400 mx-1.5">·</span>
+              <span className="font-bold text-neutral-950">
                 {selectionBarText || priceText}
               </span>
             </div>
           )}
 
-          <div className="flex items-center gap-3 shrink-0 text-neutral-600 font-medium">
+          <div className="flex items-center gap-3 shrink-0 text-neutral-600 font-medium pt-0.5">
             <a href={buildSmsHref(settings, inquiryMsg)} className="hover:text-neutral-950">
               {t.smsNow}
             </a>

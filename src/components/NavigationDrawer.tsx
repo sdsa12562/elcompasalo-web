@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Phone, Search, X } from 'lucide-react';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language } from '../types';
+import { CatalogNavOptions } from '../utils/contact';
 
 interface NavigationDrawerProps {
   open: boolean;
@@ -10,7 +11,7 @@ interface NavigationDrawerProps {
   setLang: (l: Language) => void;
   categories: Category[];
   onNavigateHome: () => void;
-  onNavigateCatalog: (category?: CategoryId, search?: string) => void;
+  onNavigateCatalog: (category?: CategoryId, options?: CatalogNavOptions) => void;
   onScrollToSection: (sectionId: string) => void;
   onOpenContact: () => void;
 }
@@ -72,19 +73,44 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
       id: string;
       labelEs: string;
       labelEn: string;
-      items: { labelEs: string; labelEn: string; categoryId: CategoryId; search?: string }[];
+      items: {
+        labelEs: string;
+        labelEn: string;
+        categoryId: CategoryId;
+        options?: CatalogNavOptions;
+      }[];
     }[] = [];
 
     if (frenosRiendasCats.length > 0) {
+      const hasCharros = frenosRiendasCats.some((c) => c.id === 'frenos-charros');
+      const hasDeportivos = frenosRiendasCats.some((c) => c.id === 'frenos-deportivos');
+      const items: {
+        labelEs: string;
+        labelEn: string;
+        categoryId: CategoryId;
+        options?: CatalogNavOptions;
+      }[] = [];
+
+      if (hasCharros && hasDeportivos) {
+        items.push({
+          labelEs: 'Todos los Frenos',
+          labelEn: 'All Bits',
+          categoryId: 'frenos',
+        });
+      }
+      for (const c of frenosRiendasCats) {
+        items.push({
+          labelEs: c.nameEs,
+          labelEn: c.nameEn,
+          categoryId: c.id,
+        });
+      }
+
       groups.push({
         id: 'frenos-riendas',
         labelEs: 'FRENOS Y RIENDAS',
         labelEn: 'BITS & REINS',
-        items: frenosRiendasCats.map((c) => ({
-          labelEs: c.nameEs,
-          labelEn: c.nameEn,
-          categoryId: c.id,
-        })),
+        items,
       });
     }
 
@@ -106,9 +132,24 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
         c.id === 'accesorios-perros'
           ? [
               { labelEs: 'Ver Todo para Perros', labelEn: 'View All Dog Gear', categoryId: c.id },
-              { labelEs: 'Collares (1,000+)', labelEn: 'Dog Collars (1,000+)', categoryId: c.id, search: 'collar' },
-              { labelEs: 'Correas (Leash)', labelEn: 'Leashes', categoryId: c.id, search: 'leash' },
-              { labelEs: 'Pecheras', labelEn: 'Harnesses', categoryId: c.id, search: 'pechera' },
+              {
+                labelEs: 'Collares',
+                labelEn: 'Dog Collars',
+                categoryId: c.id,
+                options: { itemType: 'Collar' },
+              },
+              {
+                labelEs: 'Correas (Leash)',
+                labelEn: 'Leashes',
+                categoryId: c.id,
+                options: { itemType: 'Correa / Leash' },
+              },
+              {
+                labelEs: 'Pecheras',
+                labelEn: 'Harnesses',
+                categoryId: c.id,
+                options: { itemType: 'Pechera' },
+              },
             ]
           : [{ labelEs: c.nameEs, labelEn: c.nameEn, categoryId: c.id }]
       );
@@ -126,7 +167,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onNavigateCatalog(undefined, searchQuery.trim());
+    onNavigateCatalog(undefined, { search: searchQuery.trim() });
     setSearchQuery('');
     onClose();
   };
@@ -265,7 +306,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              onNavigateCatalog(item.categoryId, item.search);
+                              onNavigateCatalog(item.categoryId, item.options);
                               onClose();
                             }}
                             className="w-full py-2.5 text-left text-sm font-medium text-neutral-600 hover:text-neutral-950 transition-colors cursor-pointer"

@@ -10,6 +10,8 @@ interface ProductCardProps {
   categories?: Category[];
   lang: Language;
   onSelect: (slug: string) => void;
+  /** Shown when a filtered size/finish exists on this product but is sold out (e.g. "16″ agotada") */
+  soldOutVariantNotice?: string;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
@@ -17,6 +19,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   categories = DEFAULT_CATEGORIES,
   lang,
   onSelect,
+  soldOutVariantNotice,
 }) => {
   const t = getT(lang);
   const catMap = buildCategoryMap(categories);
@@ -86,6 +89,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         />
 
         {statusBadge() && <div className="absolute top-2 left-2">{statusBadge()}</div>}
+        {!isSold && soldOutVariantNotice && (
+          <div className="absolute bottom-2 left-2 right-2">
+            <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-red-50/95 text-red-700 border border-red-200 max-w-full truncate">
+              {soldOutVariantNotice}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Measurement-first title, 1-line subtitle, and aligned price */}

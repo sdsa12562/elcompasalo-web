@@ -15,7 +15,6 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   customLogoUrl: '',
   yearsInBusiness: '3',
   heroImages: ['/images/hero-ranch.jpg', '/images/caballo-2.jpg'],
-  productionCleared: false,
 };
 
 export const SEED_PRODUCTS: Product[] = [
@@ -546,10 +545,10 @@ export const SEED_PRODUCTS: Product[] = [
       width: '1½″',
       picturedFinish: 'Café Oscuro',
       sizes: [
-        { label: 'Chico (Ch)', available: true },
-        { label: 'Mediano (M)', available: true },
-        { label: 'Grande (G)', available: true },
-        { label: 'Extra Grande (XL)', available: true },
+        { label: 'Chico (Ch)', available: true, measurement: '10–14″ / 25–36 cm' },
+        { label: 'Mediano (M)', available: true, measurement: '14–18″ / 36–46 cm' },
+        { label: 'Grande (G)', available: true, measurement: '18–22″ / 46–56 cm' },
+        { label: 'Extra Grande (XL)', available: true, measurement: '22–26″ / 56–66 cm' },
       ],
       colors: [
         { label: 'Café Oscuro', available: true },

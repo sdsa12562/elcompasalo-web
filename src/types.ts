@@ -32,6 +32,8 @@ export interface ProductSpec {
 export interface ProductVariantOption {
   label: string;
   available: boolean;
+  /** Optional measurement/neck range note (e.g. "18–22″ / 46–56 cm") */
+  measurement?: string;
   /** Optional photo URL matching this specific color/finish */
   imageUrl?: string;
 }
@@ -117,6 +119,4 @@ export interface SiteSettings {
   yearsInBusiness: string;
   /** Ordered slideshow photos for the homepage hero (editable in /admin) */
   heroImages: string[];
-  /** True after admin runs "Preparar para producción" so empty catalog stays clean */
-  productionCleared?: boolean;
 }

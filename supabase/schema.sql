@@ -1,8 +1,8 @@
 -- ============================================================================
 -- Horse Accesorios El Compa Salo — Supabase Free Tier Schema ($0/mes)
 -- Copia y pega este archivo completo en Supabase -> SQL Editor -> Run
--- Soporta: Productos con variaciones, Categorías dinámicas, Portada (Hero),
--- Galería de Caballos, Reseñas y Configuración del sitio.
+-- Soporta: Productos con variaciones, Categorías dinámicas (con 14 base),
+-- Portada (Hero), Galería de Caballos, Reseñas y Configuración del sitio.
 -- ============================================================================
 
 -- 1. Tabla de Categorías Dinámicas (crea, renombra, reordena u oculta desde /admin)
@@ -21,11 +21,31 @@ create table if not exists public.categories (
   updated_at timestamptz not null default now()
 );
 
+-- Inicialización idempotente de las 14 categorías base (no sobrescribe cambios personalizados)
+insert into public.categories (
+  id, name_es, name_en, description_es, description_en, group_type, adult_only, search_aliases, cover_image, sort_order, visible
+) values
+  ('monturas', 'Monturas', 'Saddles', 'Monturas charras y vaqueras para adulto, acabados artesanales y trabajos sobre pedido.', 'Adult Charro and Western saddles, handcrafted finishes, and custom-made orders.', 'caballo', true, '["montura","silla","saddle","charra","vaquera","fuste"]'::jsonb, '/images/montura-charra.jpg', 0, true),
+  ('frenos-charros', 'Frenos Charros', 'Charro Bits', 'Más de 20 modelos en hierro forjado y detalles en plata con diseño tradicional charro.', 'Over 20 forged iron and silver-inlaid traditional Charro bit models.', 'caballo', true, '["freno","frenos","charro","bit","bocado","barbada"]'::jsonb, '/images/freno-charro.jpg', 1, true),
+  ('frenos-deportivos', 'Frenos Deportivos', 'Performance Bits', 'Frenos de acero inoxidable y cobre para trabajo, rienda y competencia.', 'Stainless steel and copper performance bits for training, reining, and competition.', 'caballo', true, '["freno deportivo","deportivo","western bit","acero","rienda"]'::jsonb, '/images/freno-deportivo.jpg', 2, true),
+  ('bozales', 'Bozales', 'Bosals & Hackamores', 'Bozales tejidos a mano en cuero crudo y piel fina de alta resistencia.', 'Hand-braided rawhide and fine leather bosals built for durability.', 'caballo', true, '["bozal","bozales","bosal","hackamore","jaquima"]'::jsonb, '/images/riendas-cabezada.jpg', 3, true),
+  ('espuelas', 'Espuelas', 'Spurs', 'Espuelas artesanales para adulto con rodajas grabadas y acabados de lujo.', 'Handcrafted adult spurs with engraved rowels and luxury metalwork.', 'caballo', true, '["espuela","espuelas","spurs","rodaja"]'::jsonb, '/images/espuelas.jpg', 4, true),
+  ('correones-espuelas', 'Correones para Espuelas', 'Spur Straps', 'Correones en piel cincelada y lisa, costuras reforzadas y hebillas resistentes.', 'Tooled and smooth leather spur straps with reinforced stitching and heavy buckles.', 'caballo', true, '["correon","correones","correllon","correllones","spur straps","correas espuelas"]'::jsonb, '/images/espuelas.jpg', 5, true),
+  ('riendas', 'Riendas', 'Reins', 'Riendas en piel trenzada, cuero crudo y distintos colores disponibles.', 'Braided leather, rawhide, and multi-color reins in multiple styles.', 'caballo', true, '["rienda","riendas","reins","trenzadas","colores"]'::jsonb, '/images/riendas-cabezada.jpg', 6, true),
+  ('cabezadas', 'Cabezadas', 'Headstalls', 'Cabezadas cinceladas y lisas con herrajes finos a juego con tu montura.', 'Tooled and smooth headstalls with fine hardware to match your saddle.', 'caballo', true, '["cabezada","cabezadas","headstall","bridle","frentera"]'::jsonb, '/images/riendas-cabezada.jpg', 7, true),
+  ('cuartas', 'Cuartas', 'Quirts', 'Cuartas trenzadas a mano en piel resistente con excelente agarre y balance.', 'Hand-braided leather riding quirts with balanced feel and grip.', 'caballo', true, '["cuarta","cuartas","quirt","whip","chicote"]'::jsonb, '/images/riendas-cabezada.jpg', 8, true),
+  ('caronas', 'Caronas / Suaderos', 'Saddle Pads', 'Caronas ortopédicas y tradicionales de fieltro grueso con refuerzos en piel.', 'Orthopedic and traditional heavy-felt Charro saddle pads with leather wear patches.', 'caballo', true, '["carona","caronas","suadero","suaderos","saddle pad","ortopedica"]'::jsonb, '/images/carona.jpg', 9, true),
+  ('mortigones', 'Mortigones', 'Martingales / Mortigones', 'Mortigones resistentes en piel de primera calidad para control y presentación.', 'Heavy-duty leather mortigones and martingales for control and presentation.', 'caballo', true, '["mortigon","mortigones","martingala","martingale","bajador"]'::jsonb, '/images/riendas-cabezada.jpg', 10, true),
+  ('cinchos', 'Cinchos', 'Cinches', 'Cinchos en distintos colores, tejidos resistentes y hebillas de acero inoxidable.', 'Cinches in multiple colors with durable weave and stainless steel buckles.', 'caballo', true, '["cincho","cinchos","sincho","sinchos","sincha","sinchas","cincha","cinch"]'::jsonb, '/images/carona.jpg', 11, true),
+  ('pechopretales', 'Pechopretales', 'Breast Collars', 'Pechopretales en piel cincelada con herrajes charros y vaqueros de alta calidad.', 'Tooled leather breast collars with Charro and Western hardware.', 'caballo', true, '["pechopretal","pechopretales","pecho pretal","breast collar"]'::jsonb, '/images/montura-charra.jpg', 12, true),
+  ('accesorios-perros', 'Accesorios para Perros', 'Dog Accessories', 'Gran variedad de collares (más de 1,000 disponibles), correas (leash) y pecheras artesanales.', 'Huge selection of 1,000+ handcrafted dog collars, heavy-duty leashes, and harnesses.', 'perros', false, '["perro","perros","dog","collar","collares","leash","correa","correas","pechera","pecheras","arnes","mascota"]'::jsonb, '/images/collar-perro.jpg', 13, true)
+on conflict (id) do nothing;
+
 -- 2. Tabla de Productos (con variaciones de talla, color, tipo, material y ancho)
 create table if not exists public.products (
   id text primary key,
   slug text unique not null,
-  sku text not null,
+  sku text unique not null,
   category_id text not null,
   sub_category text,
   subtitle_es text,
@@ -58,6 +78,7 @@ alter table public.products
 create index if not exists idx_products_category_id on public.products (category_id);
 create index if not exists idx_products_status on public.products (status);
 create index if not exists idx_products_slug on public.products (slug);
+create unique index if not exists idx_products_sku_unique on public.products (upper(trim(sku)));
 
 -- 3. Tabla de Reseñas de Clientes
 create table if not exists public.reviews (
@@ -91,7 +112,7 @@ create table if not exists public.site_settings (
 -- ============================================================================
 -- Seguridad (Row Level Security):
 --   * Cualquier visitante (y las vistas previas de Facebook/WhatsApp) puede VER.
---   * SOLO el administrador autenticado (tu tío) puede crear, editar o borrar.
+--   * SOLO el administrador autenticado puede crear, editar o borrar.
 -- ============================================================================
 
 alter table public.categories enable row level security;

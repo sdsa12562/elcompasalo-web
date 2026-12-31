@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -23,6 +23,7 @@ import {
   Package,
   Plus,
   QrCode,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -38,7 +39,6 @@ import {
   deleteProduct,
   deleteReview,
   isCloudConfigured,
-  prepareForProduction,
   resetLocalDemoData,
   saveCategories,
   saveCategory,
@@ -62,7 +62,13 @@ import {
   Review,
   SiteSettings,
 } from '../types';
-import { formatPrice, getProductShareUrl, slugify } from '../utils/contact';
+import {
+  formatPrice,
+  generateUniqueSku,
+  generateUniqueSlug,
+  getProductShareUrl,
+  slugify,
+} from '../utils/contact';
 import { BrandLogo } from './BrandLogo';
 import { QrStudio } from './QrStudio';
 
@@ -72,6 +78,7 @@ interface AdminPanelProps {
   reviews: Review[];
   gallery: GalleryPhoto[];
   settings: SiteSettings;
+  loadError?: string | null;
   onRefreshData: () => Promise<void>;
   onExitAdmin: () => void;
 }
@@ -80,13 +87,21 @@ type AdminTab = 'productos' | 'categorias' | 'qr' | 'contenido' | 'ajustes';
 
 const EMPTY_SPEC: ProductSpec = { labelEs: '', labelEn: '', valueEs: '', valueEn: '' };
 
-function createEmptyProduct(defaultCategoryId: CategoryId): Product {
+function isDogCategory(categoryId: CategoryId, catMap: Record<string, Category>): boolean {
+  return categoryId === 'accesorios-perros' || catMap[categoryId]?.group === 'perros';
+}
+
+function createEmptyProduct(
+  defaultCategoryId: CategoryId,
+  existingProducts: Product[],
+  catMap: Record<string, Category>
+): Product {
   const now = new Date().toISOString();
-  const shortNum = Math.floor(100 + Math.random() * 900);
+  const dog = isDogCategory(defaultCategoryId, catMap);
   return {
-    id: `prod-${Date.now()}`,
+    id: `prod-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
     slug: '',
-    sku: `ECS-${shortNum}`,
+    sku: generateUniqueSku(existingProducts, defaultCategoryId),
     categoryId: defaultCategoryId,
     subCategory: '',
     subtitleEs: '',
@@ -98,15 +113,21 @@ function createEmptyProduct(defaultCategoryId: CategoryId): Product {
     priceMode: 'exact',
     priceUsd: null,
     status: 'available',
-    featured: true,
-    adultOnly: defaultCategoryId !== 'accesorios-perros',
+    featured: false,
+    adultOnly: !dog,
     customizable: false,
     images: [],
-    specs: [
-      { labelEs: 'Material', labelEn: 'Material', valueEs: '', valueEn: '' },
-      { labelEs: 'Acabado / Color', labelEn: 'Finish / Color', valueEs: '', valueEn: '' },
-      { labelEs: 'Medida / Talla', labelEn: 'Size', valueEs: 'Adulto', valueEn: 'Adult' },
-    ],
+    specs: dog
+      ? [
+          { labelEs: 'Material', labelEn: 'Material', valueEs: '', valueEn: '' },
+          { labelEs: 'Color', labelEn: 'Color', valueEs: '', valueEn: '' },
+          { labelEs: 'Medida / Talla', labelEn: 'Size', valueEs: '', valueEn: '' },
+        ]
+      : [
+          { labelEs: 'Material', labelEn: 'Material', valueEs: '', valueEn: '' },
+          { labelEs: 'Acabado / Color', labelEn: 'Finish / Color', valueEs: '', valueEn: '' },
+          { labelEs: 'Medida / Talla', labelEn: 'Size', valueEs: 'Adulto', valueEn: 'Adult' },
+        ],
     variations: {
       itemType: '',
       material: '',
@@ -126,6 +147,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   reviews,
   gallery,
   settings,
+  loadError,
   onRefreshData,
   onExitAdmin,
 }) => {
@@ -143,14 +165,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [toast, setToast] = useState<string>('');
 
+  // Scroll preservation when opening/closing the Add/Edit modal
+  const productsScrollRef = useRef<number>(0);
+  const modalBodyRef = useRef<HTMLFormElement>(null);
+  const skuInputRef = useRef<HTMLInputElement>(null);
+
   // Product Form Modal state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isDuplicateDraft, setIsDuplicateDraft] = useState(false);
+  const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
+  const [formError, setFormError] = useState('');
   const [showSpecsEditor, setShowSpecsEditor] = useState(false);
   const [showEnglishFields, setShowEnglishFields] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [newSizeInput, setNewSizeInput] = useState('');
+  const [newSizeMeasurementInput, setNewSizeMeasurementInput] = useState('');
   const [newColorInput, setNewColorInput] = useState('');
 
   // Category Manager state
@@ -176,7 +207,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Settings form state
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings>(settings);
   const [savingSettings, setSavingSettings] = useState(false);
-  const [clearingProduction, setClearingProduction] = useState(false);
 
   const catMap = useMemo(() => buildCategoryMap(categories), [categories]);
   const sortedCategories = useMemo(
@@ -194,6 +224,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setAuthChecked(true);
     });
   }, []);
+
+  // Lock background scroll while product editor modal is open
+  useEffect(() => {
+    if (!editingProduct) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [editingProduct]);
 
   // Close open card popover menu on outside click or Escape
   useEffect(() => {
@@ -215,6 +255,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setTimeout(() => setToast(''), 2800);
   };
 
+  const handleSwitchTab = (nextTab: AdminTab) => {
+    setOpenMenuId(null);
+    setTab(nextTab);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const openProductModal = (
+    draft: Product,
+    options: { duplicate?: boolean; showEnglish?: boolean } = {}
+  ) => {
+    productsScrollRef.current = window.scrollY;
+    setFormError('');
+    setIsDuplicateDraft(Boolean(options.duplicate));
+    setSkuManuallyEdited(false);
+    setShowEnglishFields(Boolean(options.showEnglish));
+    setShowSpecsEditor(false);
+    setNewSizeInput('');
+    setNewSizeMeasurementInput('');
+    setNewColorInput('');
+    setEditingProduct(draft);
+  };
+
+  const closeProductModal = () => {
+    const restoreY = productsScrollRef.current;
+    setEditingProduct(null);
+    setIsDuplicateDraft(false);
+    setFormError('');
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: restoreY, behavior: 'instant' as ScrollBehavior });
+    });
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -230,60 +302,78 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const handleLogout = async () => {
-    await signOutAdmin();
-    setAuthenticated(false);
-    setAuthPassword('');
+    try {
+      await signOutAdmin();
+      setAuthenticated(false);
+      setAuthPassword('');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo cerrar la sesión.');
+    }
   };
 
-  // ---------- Quick Inventory Actions (<60s phone workflow) ----------
+  // ---------- Quick Inventory Actions (Explicit error checking on every mutation!) ----------
   const handleInlineStatusChange = async (product: Product, nextStatus: ProductStatus) => {
-    await saveProduct({ ...product, status: nextStatus });
-    await onRefreshData();
-    const labelMap: Record<ProductStatus, string> = {
-      available: 'Disponible',
-      last_one: 'Última pieza',
-      custom_order: 'Sobre pedido',
-      sold: 'Vendido',
-    };
-    showToast(`Estado actualizado a: ${labelMap[nextStatus]}`);
+    try {
+      await saveProduct({ ...product, status: nextStatus });
+      await onRefreshData();
+      const labelMap: Record<ProductStatus, string> = {
+        available: 'Disponible',
+        last_one: 'Última pieza',
+        custom_order: 'Sobre pedido',
+        sold: 'Vendido',
+      };
+      showToast(`Estado actualizado a: ${labelMap[nextStatus]}`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo actualizar el estado.');
+    }
   };
 
-  const handleDuplicateProduct = async (product: Product) => {
+  /**
+   * Safe Duplicar workflow: opens an UNSAVED draft pre-filled with a collision-free unique SKU
+   * and featured=false. Canceling leaves the catalog 100% untouched.
+   */
+  const handleDuplicateProduct = (product: Product) => {
     setOpenMenuId(null);
     const now = new Date().toISOString();
-    const suffix = Math.floor(100 + Math.random() * 900);
-    const baseSku = product.sku.replace(/-\d{3}$/, '');
-    const cloned: Product = {
+    const freshSku = generateUniqueSku(products, product.categoryId, product.sku);
+    const draft: Product = {
       ...product,
-      id: `prod-${Date.now()}-${suffix}`,
-      sku: `${baseSku}-${suffix}`,
-      slug: `${slugify(product.nameEs)}-${suffix}`,
+      id: `prod-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      sku: freshSku,
+      slug: '',
       nameEs: `${product.nameEs} (Copia)`,
       nameEn: product.nameEn ? `${product.nameEn} (Copy)` : undefined,
       status: 'available',
+      featured: false,
       images: [...product.images],
       specs: product.specs.map((s) => ({ ...s })),
-      variations: product.variations
-        ? {
-            ...product.variations,
-            sizes: (product.variations.sizes || []).map((s) => ({ ...s })),
-            colors: (product.variations.colors || []).map((c) => ({ ...c })),
-          }
-        : undefined,
+      variations: {
+        itemType: product.variations?.itemType || product.subCategory || '',
+        material: product.variations?.material || '',
+        width: product.variations?.width || '',
+        picturedFinish: product.variations?.picturedFinish || '',
+        sizes: (product.variations?.sizes || []).map((s) => ({ ...s })),
+        colors: (product.variations?.colors || []).map((c) => ({ ...c })),
+      },
       createdAt: now,
       updatedAt: now,
     };
-    await saveProduct(cloned);
-    await onRefreshData();
-    showToast(`Artículo duplicado (${cloned.sku})`);
+    openProductModal(draft, {
+      duplicate: true,
+      showEnglish: Boolean(product.nameEn || product.descriptionEn),
+    });
   };
 
   const handleDeleteProduct = async (product: Product) => {
     setOpenMenuId(null);
     if (!window.confirm(`¿Eliminar "${product.nameEs}" del catálogo?`)) return;
-    await deleteProduct(product.id);
-    await onRefreshData();
-    showToast('Producto eliminado');
+    try {
+      await deleteProduct(product.id);
+      await onRefreshData();
+      showToast('Producto eliminado');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo eliminar el producto.');
+    }
   };
 
   const handleCopyProductLink = async (product: Product) => {
@@ -299,7 +389,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
-  // ---------- Photo Reorder & Main Cover Management ----------
+  // ---------- Photo Reorder & Portada Management ----------
   const handleUploadProductPhotos = async (files: FileList | null) => {
     if (!files || !editingProduct) return;
     setUploadingPhoto(true);
@@ -336,21 +426,41 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const [chosen] = next.splice(idx, 1);
     next.unshift(chosen);
     setEditingProduct({ ...editingProduct, images: next });
-    showToast('Foto principal actualizada');
+    showToast('Portada actualizada');
   };
 
   // ---------- Variation Chip Editors inside Product Modal ----------
-  const addVariationOption = (field: 'sizes' | 'colors', rawValue: string) => {
+  const addVariationOption = (
+    field: 'sizes' | 'colors',
+    rawValue: string,
+    rawMeasurement?: string
+  ) => {
     if (!editingProduct) return;
     const label = rawValue.trim();
     if (!label) return;
+    const measurement = rawMeasurement?.trim() || undefined;
     const current = editingProduct.variations?.[field] || [];
-    if (current.some((opt) => opt.label.toLowerCase() === label.toLowerCase())) return;
+    const existingIdx = current.findIndex((opt) => opt.label.toLowerCase() === label.toLowerCase());
+    if (existingIdx >= 0) {
+      if (field === 'sizes' && measurement) {
+        const updated = [...current];
+        updated[existingIdx] = { ...updated[existingIdx], measurement };
+        setEditingProduct({
+          ...editingProduct,
+          variations: { ...(editingProduct.variations || {}), [field]: updated },
+        });
+      }
+      return;
+    }
+    const nextOpt: ProductVariantOption =
+      field === 'sizes' && measurement
+        ? { label, available: true, measurement }
+        : { label, available: true };
     setEditingProduct({
       ...editingProduct,
       variations: {
         ...(editingProduct.variations || {}),
-        [field]: [...current, { label, available: true }],
+        [field]: [...current, nextOpt],
       },
     });
   };
@@ -374,11 +484,67 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
   };
 
+  const handleProductCategoryChange = (nextCatId: CategoryId) => {
+    if (!editingProduct) return;
+    const nextIsDog = isDogCategory(nextCatId, catMap);
+    const isNewDraft = !products.some((p) => p.id === editingProduct.id);
+
+    // Strip untouched horse default ("Adulto") when switching to dogs, while preserving user-typed values!
+    const nextSpecs = editingProduct.specs.map((spec) => {
+      if (nextIsDog) {
+        const isUntouchedAdult =
+          spec.valueEs.trim().toLowerCase() === 'adulto' &&
+          (!spec.valueEn || spec.valueEn.trim().toLowerCase() === 'adult');
+        if (isUntouchedAdult) {
+          return { ...spec, valueEs: '', valueEn: '' };
+        }
+      }
+      return spec;
+    });
+
+    const nextSku =
+      isNewDraft && !isDuplicateDraft && !skuManuallyEdited
+        ? generateUniqueSku(products, nextCatId)
+        : editingProduct.sku;
+
+    setEditingProduct({
+      ...editingProduct,
+      categoryId: nextCatId,
+      sku: nextSku,
+      adultOnly: !nextIsDog,
+      specs: nextSpecs,
+    });
+  };
+
   const handleSaveProductForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
-    if (!editingProduct.nameEs.trim()) {
-      alert('Escribe el nombre del artículo.');
+    setFormError('');
+
+    const normalizedName = editingProduct.nameEs.trim();
+    if (!normalizedName) {
+      setFormError('Escribe el nombre del artículo.');
+      modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const normalizedSku = editingProduct.sku.trim().toUpperCase();
+    if (!normalizedSku) {
+      setFormError('El código / SKU es obligatorio.');
+      skuInputRef.current?.focus();
+      modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const duplicateSkuItem = products.find(
+      (p) => p.id !== editingProduct.id && p.sku.trim().toUpperCase() === normalizedSku
+    );
+    if (duplicateSkuItem) {
+      setFormError(
+        `Ya existe otro artículo con el código ${normalizedSku} ("${duplicateSkuItem.nameEs}"). Usa un código único.`
+      );
+      skuInputRef.current?.focus();
+      modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -387,9 +553,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const cleanSpecs = editingProduct.specs.filter(
         (s) => s.labelEs.trim() !== '' && s.valueEs.trim() !== ''
       );
-      const generatedSlug =
-        editingProduct.slug.trim() ||
-        `${slugify(editingProduct.nameEs)}-${editingProduct.sku.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+
+      // Keep existing /producto/:slug URLs stable when editing; generate unique slug for new/duplicated drafts
+      const isExisting = products.some((p) => p.id === editingProduct.id);
+      const finalSlug =
+        isExisting && editingProduct.slug.trim()
+          ? editingProduct.slug.trim()
+          : generateUniqueSlug(products, normalizedName, normalizedSku, editingProduct.id);
 
       const cleanVariations = editingProduct.variations
         ? {
@@ -404,7 +574,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
       const toSave: Product = {
         ...editingProduct,
-        slug: generatedSlug,
+        nameEs: normalizedName,
+        sku: normalizedSku,
+        slug: finalSlug,
         subtitleEs: editingProduct.subtitleEs?.trim() || undefined,
         subtitleEn: editingProduct.subtitleEn?.trim() || undefined,
         subCategory: cleanVariations?.itemType || editingProduct.subCategory,
@@ -414,10 +586,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       };
       await saveProduct(toSave);
       await onRefreshData();
-      setEditingProduct(null);
+      closeProductModal();
       showToast('Artículo guardado y publicado');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'No se pudo guardar el producto.');
+      const msg = err instanceof Error ? err.message : 'No se pudo guardar el producto.';
+      setFormError(msg);
+      modalBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSavingProduct(false);
     }
@@ -427,57 +601,74 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatNameEs.trim()) return;
-    const baseId = slugify(newCatNameEs.trim()) || `cat-${Date.now()}`;
-    const uniqueId = categories.some((c) => c.id === baseId)
-      ? `${baseId}-${Date.now().toString().slice(-3)}`
-      : baseId;
-    const created: Category = {
-      id: uniqueId,
-      nameEs: newCatNameEs.trim(),
-      nameEn: newCatNameEn.trim() || newCatNameEs.trim(),
-      descriptionEs: `${newCatNameEs.trim()} disponibles en Horse Accesorios El Compa Salo.`,
-      descriptionEn: `${newCatNameEn.trim() || newCatNameEs.trim()} available at Horse Accesorios El Compa Salo.`,
-      group: newCatGroup,
-      adultOnly: newCatGroup === 'caballo',
-      searchAliases: [newCatNameEs.trim().toLowerCase()],
-      coverImage: newCatGroup === 'perros' ? '/images/collar-perro.jpg' : '/images/montura-charra.jpg',
-      sortOrder: sortedCategories.length,
-      visible: true,
-    };
-    await saveCategory(created);
-    await onRefreshData();
-    setNewCatNameEs('');
-    setNewCatNameEn('');
-    showToast(`Categoría "${created.nameEs}" creada`);
+    try {
+      const baseId = slugify(newCatNameEs.trim()) || `cat-${Date.now()}`;
+      const uniqueId = categories.some((c) => c.id === baseId)
+        ? `${baseId}-${Date.now().toString().slice(-3)}`
+        : baseId;
+      const created: Category = {
+        id: uniqueId,
+        nameEs: newCatNameEs.trim(),
+        nameEn: newCatNameEn.trim() || newCatNameEs.trim(),
+        descriptionEs: `${newCatNameEs.trim()} disponibles en Horse Accesorios El Compa Salo.`,
+        descriptionEn: `${newCatNameEn.trim() || newCatNameEs.trim()} available at Horse Accesorios El Compa Salo.`,
+        group: newCatGroup,
+        adultOnly: newCatGroup === 'caballo',
+        searchAliases: [newCatNameEs.trim().toLowerCase()],
+        coverImage:
+          newCatGroup === 'perros' ? '/images/collar-perro.jpg' : '/images/montura-charra.jpg',
+        sortOrder: sortedCategories.length,
+        visible: true,
+      };
+      await saveCategory(created);
+      await onRefreshData();
+      setNewCatNameEs('');
+      setNewCatNameEn('');
+      showToast(`Categoría "${created.nameEs}" creada`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo crear la categoría.');
+    }
   };
 
   const handleReorderCategory = async (idx: number, direction: -1 | 1) => {
     const targetIdx = idx + direction;
     if (targetIdx < 0 || targetIdx >= sortedCategories.length) return;
-    const next = [...sortedCategories];
-    const [moved] = next.splice(idx, 1);
-    next.splice(targetIdx, 0, moved);
-    await saveCategories(next);
-    await onRefreshData();
-    showToast('Orden de categorías actualizado');
+    try {
+      const next = [...sortedCategories];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved);
+      await saveCategories(next);
+      await onRefreshData();
+      showToast('Orden de categorías actualizado');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo reordenar las categorías.');
+    }
   };
 
   const handleToggleCategoryVisible = async (cat: Category) => {
-    await saveCategory({ ...cat, visible: !cat.visible });
-    await onRefreshData();
-    showToast(cat.visible ? `"${cat.nameEs}" ocultada` : `"${cat.nameEs}" visible en tienda`);
+    try {
+      await saveCategory({ ...cat, visible: !cat.visible });
+      await onRefreshData();
+      showToast(cat.visible ? `"${cat.nameEs}" ocultada` : `"${cat.nameEs}" visible en tienda`);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo cambiar la visibilidad.');
+    }
   };
 
   const handleSaveCategoryRename = async (cat: Category) => {
     if (!editCatNameEs.trim()) return;
-    await saveCategory({
-      ...cat,
-      nameEs: editCatNameEs.trim(),
-      nameEn: editCatNameEn.trim() || editCatNameEs.trim(),
-    });
-    setEditingCatId(null);
-    await onRefreshData();
-    showToast('Categoría actualizada');
+    try {
+      await saveCategory({
+        ...cat,
+        nameEs: editCatNameEs.trim(),
+        nameEn: editCatNameEn.trim() || editCatNameEs.trim(),
+      });
+      setEditingCatId(null);
+      await onRefreshData();
+      showToast('Categoría actualizada');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo renombrar la categoría.');
+    }
   };
 
   // ---------- Hero Slideshow Handlers ----------
@@ -502,10 +693,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const handleRemoveHeroPhoto = async (idx: number) => {
-    const nextHero = (settings.heroImages || []).filter((_, i) => i !== idx);
-    await saveSiteSettings({ ...settings, heroImages: nextHero });
-    await onRefreshData();
-    showToast('Foto removida de la portada');
+    try {
+      const nextHero = (settings.heroImages || []).filter((_, i) => i !== idx);
+      await saveSiteSettings({ ...settings, heroImages: nextHero });
+      await onRefreshData();
+      showToast('Foto removida de la portada');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo quitar la foto.');
+    }
   };
 
   // ---------- Gallery & Reviews Handlers ----------
@@ -533,29 +728,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const handleAddReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!revName.trim() || !revComment.trim()) return;
-    await saveReview({
-      id: `rev-${Date.now()}`,
-      customerName: revName.trim(),
-      location: revLocation.trim() || 'Utah, US',
-      rating: revRating,
-      productBoughtEs: revProduct.trim() || 'Accesorios para caballo',
-      commentEs: revComment.trim(),
-      date: new Date().toISOString().slice(0, 10),
-    });
-    setRevName('');
-    setRevProduct('');
-    setRevComment('');
-    await onRefreshData();
-    showToast('Reseña publicada');
+    try {
+      await saveReview({
+        id: `rev-${Date.now()}`,
+        customerName: revName.trim(),
+        location: revLocation.trim() || 'Utah, US',
+        rating: revRating,
+        productBoughtEs: revProduct.trim() || 'Accesorios para caballo',
+        commentEs: revComment.trim(),
+        date: new Date().toISOString().slice(0, 10),
+      });
+      setRevName('');
+      setRevProduct('');
+      setRevComment('');
+      await onRefreshData();
+      showToast('Reseña publicada');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo publicar la reseña.');
+    }
   };
 
-  // ---------- Settings & Production Prep Handlers ----------
+  // ---------- Settings Handlers ----------
   const handleUploadLogo = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     try {
       const url = await uploadProductImage(files[0], 'branding');
       setSettingsDraft((prev) => ({ ...prev, customLogoUrl: url }));
-      showToast('Logo cargado — presiona "Guardar Ajustes"');
+      showToast('Logo cargado — presiona "Guardar ajustes"');
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Error al subir logo');
     }
@@ -568,25 +767,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await saveSiteSettings(settingsDraft);
       await onRefreshData();
       showToast('Ajustes guardados');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudieron guardar los ajustes.');
     } finally {
       setSavingSettings(false);
-    }
-  };
-
-  const handlePrepareProduction = async () => {
-    const confirmed = window.confirm(
-      '¿Limpiar TODOS los productos y reseñas de ejemplo para dejar el catálogo listo para inventario real?\n\nTu logotipo, teléfono, fotos de portada y categorías se conservarán intactos.'
-    );
-    if (!confirmed) return;
-    setClearingProduction(true);
-    try {
-      await prepareForProduction(settings);
-      await onRefreshData();
-      showToast('Catálogo limpio y listo para inventario real');
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al limpiar datos');
-    } finally {
-      setClearingProduction(false);
     }
   };
 
@@ -713,6 +897,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
+  const editingIsDog = editingProduct
+    ? isDogCategory(editingProduct.categoryId, catMap)
+    : false;
+
   return (
     <div className="min-h-screen bg-neutral-100 text-neutral-950 pb-16">
       {/* Admin Top Bar */}
@@ -771,7 +959,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <button
               key={key}
               type="button"
-              onClick={() => setTab(key)}
+              onClick={() => handleSwitchTab(key)}
               className={`py-2.5 sm:py-3 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 border-b-2 transition-colors cursor-pointer ${
                 tab === key
                   ? 'border-white text-white'
@@ -795,18 +983,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
       {/* Main Admin Content */}
       <main className="max-w-5xl mx-auto px-4 py-5">
-        {/* ==================== TAB 1: PRODUCTOS (MATCHES PROPOSED ADMIN MOCKUP) ==================== */}
+        {loadError && (
+          <div className="mb-4 p-4 bg-red-50 border border-red-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-red-900">
+                <p className="font-bold">Error de conexión con la base de datos</p>
+                <p className="mt-0.5">{loadError}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onRefreshData()}
+              className="px-4 py-2 bg-neutral-950 text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Reintentar</span>
+            </button>
+          </div>
+        )}
+
+        {/* ==================== TAB 1: PRODUCTOS ==================== */}
         {tab === 'productos' && (
           <div className="space-y-3.5">
             {/* + AGREGAR PRODUCTO */}
             <button
               type="button"
               onClick={() => {
-                setShowEnglishFields(false);
-                setShowSpecsEditor(false);
-                setNewSizeInput('');
-                setNewColorInput('');
-                setEditingProduct(createEmptyProduct(sortedCategories[0]?.id || 'monturas'));
+                const defaultCat =
+                  filterCat !== 'all' ? filterCat : sortedCategories[0]?.id || 'monturas';
+                openProductModal(createEmptyProduct(defaultCat, products, catMap));
               }}
               className="w-full py-3.5 px-5 bg-[#0a0a0a] text-white hover:bg-neutral-800 flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors"
             >
@@ -814,62 +1020,63 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <span>AGREGAR PRODUCTO</span>
             </button>
 
-            {/* Full-width Search input */}
-            <div className="relative">
-              <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por nombre o código"
-                className="w-full pl-10 pr-9 py-2.5 text-sm bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Limpiar búsqueda"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-950 cursor-pointer"
+            {/* Search & Filters: stacked on mobile, compact row on desktop */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+              <div className="relative lg:col-span-6">
+                <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar por nombre o código"
+                  className="w-full pl-10 pr-9 py-2.5 text-sm bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-950 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 lg:col-span-6">
+                <select
+                  aria-label="Filtrar por categoría"
+                  value={filterCat}
+                  onChange={(e) => setFilterCat(e.target.value)}
+                  className="w-full px-3 py-2.5 text-xs sm:text-sm font-semibold bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
                 >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+                  <option value="all">Categoría</option>
+                  {sortedCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nameEs} ({products.filter((p) => p.categoryId === c.id).length})
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filtrar por estado"
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  className="w-full px-3 py-2.5 text-xs sm:text-sm font-semibold bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
+                >
+                  <option value="all">Estado</option>
+                  <option value="active">Disponibles</option>
+                  <option value="sold">Vendidos</option>
+                </select>
+              </div>
             </div>
 
-            {/* Side-by-side Categoría + Estado dropdowns (single clean native arrow, zero duplicate icon) */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <select
-                aria-label="Filtrar por categoría"
-                value={filterCat}
-                onChange={(e) => setFilterCat(e.target.value)}
-                className="w-full px-3 py-2.5 text-xs sm:text-sm font-semibold bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
-              >
-                <option value="all">Categoría</option>
-                {sortedCategories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nameEs} ({products.filter((p) => p.categoryId === c.id).length})
-                  </option>
-                ))}
-              </select>
-
-              <select
-                aria-label="Filtrar por estado"
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="w-full px-3 py-2.5 text-xs sm:text-sm font-semibold bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
-              >
-                <option value="all">Estado</option>
-                <option value="active">Disponibles</option>
-                <option value="sold">Vendidos</option>
-              </select>
-            </div>
-
-            {/* Clean Inventory Cards (Full SKU + Full Title + Bottom Status/Editar/••• row) */}
+            {/* Inventory List: Stacked Cards on Mobile, Dense Horizontal Rows on Desktop (lg:) */}
             {visibleProducts.length === 0 ? (
               <div className="bg-white border border-dashed border-neutral-300 p-10 text-center space-y-2">
                 <p className="text-sm font-bold text-neutral-700">
                   {products.length === 0
-                    ? 'El catálogo está limpio y listo para agregar artículos.'
+                    ? 'Aún no hay artículos en el catálogo. Presiona "AGREGAR PRODUCTO" para subir el primero.'
                     : 'No se encontraron artículos con esa búsqueda.'}
                 </p>
                 {searchQuery && (
@@ -887,48 +1094,74 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 )}
               </div>
             ) : (
-              <div className="space-y-3">
-                {visibleProducts.map((p) => {
+              <div className="space-y-3 lg:space-y-2">
+                {visibleProducts.map((p, idx) => {
                   const cat = catMap[p.categoryId];
                   const isSold = p.status === 'sold';
                   const menuOpen = openMenuId === p.id;
+                  const openDownward = idx < 2;
 
                   return (
                     <div
                       key={p.id}
-                      className={`bg-white border p-3.5 sm:p-4 space-y-3 ${
+                      className={`bg-white border p-3.5 lg:py-3 lg:px-4 space-y-3 lg:space-y-0 lg:flex lg:items-center lg:gap-4 ${
                         isSold ? 'border-red-200 bg-red-50/15' : 'border-neutral-200'
                       }`}
                     >
-                      {/* Top row: Thumbnail left + Full unreadable-free SKU, Title, Price */}
-                      <div className="flex items-start gap-3.5">
+                      {/* Thumbnail + Full SKU + Full Title (+ Mobile Price) */}
+                      <div className="flex items-start lg:items-center gap-3.5 lg:flex-1 lg:min-w-0">
                         <img
                           src={p.images[0] || cat?.coverImage || '/images/montura-charra.jpg'}
                           alt={p.nameEs}
-                          className={`w-16 h-16 sm:w-20 sm:h-20 object-contain bg-white border border-neutral-100 p-1 shrink-0 ${
+                          className={`w-16 h-16 lg:w-14 lg:h-14 object-contain bg-white border border-neutral-100 p-1 shrink-0 ${
                             isSold ? 'grayscale opacity-50' : ''
                           }`}
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-mono text-neutral-500">{p.sku}</p>
-                          <h3 className="mt-0.5 text-[15px] font-bold text-neutral-950 leading-snug">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-mono text-neutral-500">{p.sku}</span>
+                            {cat && (
+                              <span className="hidden lg:inline text-[11px] text-neutral-400">
+                                · {cat.nameEs}
+                              </span>
+                            )}
+                            {isSold && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-extrabold uppercase bg-red-600 text-white">
+                                Vendido
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="mt-0.5 text-[15px] lg:text-sm font-bold text-neutral-950 leading-snug">
                             {p.nameEs}
                           </h3>
-                          <p className="mt-1 text-sm font-extrabold text-neutral-950">
+                          <p
+                            className={`mt-1 lg:hidden text-sm font-extrabold ${
+                              isSold ? 'line-through text-neutral-400' : 'text-neutral-950'
+                            }`}
+                          >
                             {formatPrice(p, 'es')}
                           </p>
                         </div>
                       </div>
 
-                      {/* Bottom row: Generous Status Select + Editar + ••• Secondary Menu */}
-                      <div className="grid grid-cols-[1fr_1fr_auto] gap-2 pt-2.5 border-t border-neutral-100 items-stretch">
+                      {/* Desktop Price Column */}
+                      <p
+                        className={`hidden lg:block w-32 text-right text-sm font-extrabold shrink-0 ${
+                          isSold ? 'line-through text-neutral-400' : 'text-neutral-950'
+                        }`}
+                      >
+                        {formatPrice(p, 'es')}
+                      </p>
+
+                      {/* Controls: Bottom Row on Mobile, Right-Side Inline Controls on Desktop */}
+                      <div className="grid grid-cols-[1fr_1fr_auto] lg:flex lg:items-center gap-2 pt-2.5 lg:pt-0 border-t lg:border-t-0 border-neutral-100 items-stretch shrink-0">
                         <select
                           aria-label={`Estado de ${p.nameEs}`}
                           value={p.status}
                           onChange={(e) =>
                             handleInlineStatusChange(p, e.target.value as ProductStatus)
                           }
-                          className={`w-full h-full px-3 py-2.5 text-xs font-bold border cursor-pointer ${statusSelectStyle(
+                          className={`w-full lg:w-36 h-full px-3 py-2.5 lg:py-2 text-xs font-bold border cursor-pointer ${statusSelectStyle(
                             p.status
                           )}`}
                         >
@@ -948,26 +1181,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => {
-                            setShowEnglishFields(Boolean(p.nameEn || p.descriptionEn));
-                            setShowSpecsEditor(false);
-                            setNewSizeInput('');
-                            setNewColorInput('');
-                            setEditingProduct({
-                              ...p,
-                              specs: p.specs.map((s) => ({ ...s })),
-                              images: [...p.images],
-                              variations: {
-                                itemType: p.variations?.itemType || p.subCategory || '',
-                                material: p.variations?.material || '',
-                                width: p.variations?.width || '',
-                                picturedFinish: p.variations?.picturedFinish || '',
-                                sizes: (p.variations?.sizes || []).map((s) => ({ ...s })),
-                                colors: (p.variations?.colors || []).map((c) => ({ ...c })),
+                          onClick={() =>
+                            openProductModal(
+                              {
+                                ...p,
+                                specs: p.specs.map((s) => ({ ...s })),
+                                images: [...p.images],
+                                variations: {
+                                  itemType: p.variations?.itemType || p.subCategory || '',
+                                  material: p.variations?.material || '',
+                                  width: p.variations?.width || '',
+                                  picturedFinish: p.variations?.picturedFinish || '',
+                                  sizes: (p.variations?.sizes || []).map((s) => ({ ...s })),
+                                  colors: (p.variations?.colors || []).map((c) => ({ ...c })),
+                                },
                               },
-                            });
-                          }}
-                          className="py-2.5 px-3 text-xs font-bold bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-950 inline-flex items-center justify-center cursor-pointer transition-colors"
+                              { showEnglish: Boolean(p.nameEn || p.descriptionEn) }
+                            )
+                          }
+                          className="py-2.5 lg:py-2 px-3 lg:px-4 text-xs font-bold bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-950 inline-flex items-center justify-center cursor-pointer transition-colors"
                         >
                           Editar
                         </button>
@@ -982,7 +1214,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               e.stopPropagation();
                               setOpenMenuId(menuOpen ? null : p.id);
                             }}
-                            className="h-full px-3 bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-700 inline-flex items-center justify-center cursor-pointer transition-colors"
+                            className="h-full px-3 py-2.5 lg:py-2 bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-700 inline-flex items-center justify-center cursor-pointer transition-colors"
                           >
                             <MoreHorizontal className="w-4 h-4" />
                           </button>
@@ -990,7 +1222,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           {menuOpen && (
                             <div
                               onClick={(e) => e.stopPropagation()}
-                              className="absolute right-0 bottom-full mb-1.5 w-48 bg-white border border-neutral-200 shadow-xl z-20 py-1 text-left animate-modal-in"
+                              className={`absolute right-0 w-48 bg-white border border-neutral-200 shadow-xl z-20 py-1 text-left animate-modal-in ${
+                                openDownward ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                              }`}
                             >
                               <button
                                 type="button"
@@ -1149,7 +1383,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     )}
 
                     {!isEditing && (
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           disabled={idx === 0}
@@ -1314,9 +1548,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <button
                       type="button"
                       onClick={async () => {
-                        await deleteGalleryPhoto(g.id);
-                        await onRefreshData();
-                        showToast('Foto eliminada');
+                        try {
+                          await deleteGalleryPhoto(g.id);
+                          await onRefreshData();
+                          showToast('Foto eliminada');
+                        } catch (err) {
+                          alert(err instanceof Error ? err.message : 'No se pudo eliminar la foto.');
+                        }
                       }}
                       className="absolute top-2 right-2 p-1.5 bg-black/75 text-white hover:bg-red-600 cursor-pointer"
                       title="Eliminar foto"
@@ -1416,9 +1654,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <button
                       type="button"
                       onClick={async () => {
-                        await deleteReview(r.id);
-                        await onRefreshData();
-                        showToast('Opinión eliminada');
+                        try {
+                          await deleteReview(r.id);
+                          await onRefreshData();
+                          showToast('Opinión eliminada');
+                        } catch (err) {
+                          alert(err instanceof Error ? err.message : 'No se pudo eliminar la opinión.');
+                        }
                       }}
                       className="p-2 text-neutral-400 hover:text-red-600 cursor-pointer"
                     >
@@ -1431,7 +1673,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         )}
 
-        {/* ==================== TAB 5: AJUSTES DEL NEGOCIO & PRODUCCIÓN ==================== */}
+        {/* ==================== TAB 5: AJUSTES DEL NEGOCIO ==================== */}
         {tab === 'ajustes' && (
           <div className="space-y-6">
             <form onSubmit={handleSaveSettings} className="space-y-6">
@@ -1592,49 +1834,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </form>
 
-            {/* Prepare for Production */}
-            <div className="bg-white border-2 border-red-200 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-neutral-950">
-                    Preparar para producción (limpiar datos de ejemplo)
-                  </p>
-                  <p className="text-xs text-neutral-600 mt-1 leading-relaxed max-w-xl">
-                    Elimina todos los productos y reseñas de ejemplo antes de publicar tu inventario
-                    real. Conserva tu logotipo, teléfono, categorías y fotos de portada.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={clearingProduction}
-                onClick={handlePrepareProduction}
-                className="w-full sm:w-auto px-5 py-3 bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-60"
-              >
-                {clearingProduction ? 'Limpiando...' : 'Preparar para producción'}
-              </button>
-            </div>
-
             {!isCloudConfigured && (
               <div className="bg-white border border-neutral-200 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <p className="text-xs font-extrabold uppercase tracking-wider">
-                    Restaurar catálogo de prueba
+                    Restaurar catálogo de prueba (Solo modo local)
                   </p>
                   <p className="text-xs text-neutral-600 mt-0.5">
-                    Vuelve a cargar los artículos, categorías, fotos y reseñas iniciales de prueba.
+                    Vuelve a cargar los artículos, categorías, fotos y reseñas iniciales de prueba
+                    en este navegador.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!window.confirm('¿Restaurar todos los datos de prueba?')) return;
+                    if (!window.confirm('¿Restaurar todos los datos de prueba locales?')) return;
                     resetLocalDemoData();
                     await onRefreshData();
                     showToast('Datos de prueba restaurados');
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-neutral-300 text-xs font-bold hover:bg-neutral-100 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-neutral-300 text-xs font-bold hover:bg-neutral-100 cursor-pointer shrink-0"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Restaurar Demo</span>
@@ -1653,19 +1872,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <h2 className="text-sm font-extrabold uppercase tracking-wider">
                 {products.some((p) => p.id === editingProduct.id)
                   ? 'Editar artículo'
-                  : 'Agregar producto'}
+                  : isDuplicateDraft
+                    ? 'Duplicar artículo (borrador)'
+                    : 'Agregar producto'}
               </h2>
               <button
                 type="button"
-                onClick={() => setEditingProduct(null)}
+                aria-label="Cerrar"
+                onClick={closeProductModal}
                 className="p-1.5 text-neutral-300 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveProductForm} className="flex-1 overflow-y-auto p-5 space-y-5">
-              {/* 1. Photos + Reorder + "Hacer principal" */}
+            <form
+              ref={modalBodyRef}
+              onSubmit={handleSaveProductForm}
+              className="flex-1 overflow-y-auto p-5 space-y-5"
+            >
+              {isDuplicateDraft && (
+                <div className="p-3 bg-neutral-100 border border-neutral-300 text-xs text-neutral-800">
+                  <strong>Borrador sin guardar:</strong> revisa el nombre, código y precio. Si
+                  presionas <strong>Cancelar</strong>, no se publicará nada en el catálogo.
+                </div>
+              )}
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="p-3 bg-red-50 border border-red-300 text-xs font-bold text-red-700 flex items-start gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
+              {/* 1. Photos + Reorder + "Portada" */}
               <div className="space-y-3">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-800">
                   1. Fotos del artículo
@@ -1706,7 +1949,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <img src={img} alt="" className="w-full h-full object-contain" />
                           {idx === 0 && (
                             <span className="absolute top-1 left-1 px-1.5 py-0.5 text-[10px] font-extrabold uppercase bg-neutral-950 text-white">
-                              Principal
+                              Portada
                             </span>
                           )}
                           <button
@@ -1725,7 +1968,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between gap-1">
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               disabled={idx === 0}
@@ -1750,13 +1993,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <button
                               type="button"
                               onClick={() => makeMainPhoto(idx)}
-                              className="flex-1 py-1.5 px-2 bg-neutral-950 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-neutral-800 cursor-pointer truncate"
+                              title="Usar como foto de portada"
+                              className="flex-1 py-1.5 px-2 bg-neutral-950 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-neutral-800 cursor-pointer"
                             >
-                              Hacer principal
+                              Portada
                             </button>
                           ) : (
                             <span className="text-[10px] font-bold text-neutral-500 px-1">
-                              Portada #1
+                              #1
                             </span>
                           )}
                         </div>
@@ -1766,7 +2010,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 )}
               </div>
 
-              {/* 2. Core Fields (Category, SKU, Name, Subtitle, Price, Status) */}
+              {/* 2. Core Fields (Category, Unique SKU, Name, Subtitle, Price, Status) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold uppercase text-neutral-700 mb-1">
@@ -1774,14 +2018,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </label>
                   <select
                     value={editingProduct.categoryId}
-                    onChange={(e) => {
-                      const catId = e.target.value as CategoryId;
-                      setEditingProduct({
-                        ...editingProduct,
-                        categoryId: catId,
-                        adultOnly: catId !== 'accesorios-perros',
-                      });
-                    }}
+                    onChange={(e) => handleProductCategoryChange(e.target.value as CategoryId)}
                     className="w-full p-2.5 text-sm border border-neutral-300 bg-white"
                   >
                     {sortedCategories.map((c) => (
@@ -1794,13 +2031,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-neutral-700 mb-1">
-                    Código / SKU
+                    Código / SKU *
                   </label>
                   <input
+                    ref={skuInputRef}
                     type="text"
+                    required
                     value={editingProduct.sku}
-                    onChange={(e) => setEditingProduct({ ...editingProduct, sku: e.target.value })}
-                    className="w-full p-2.5 text-sm border border-neutral-300 font-mono"
+                    onChange={(e) => {
+                      setSkuManuallyEdited(true);
+                      setFormError('');
+                      setEditingProduct({ ...editingProduct, sku: e.target.value });
+                    }}
+                    placeholder="Ej. ECS-M003"
+                    className="w-full p-2.5 text-sm border border-neutral-300 font-mono uppercase"
                   />
                 </div>
               </div>
@@ -1817,7 +2061,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, nameEs: e.target.value })
                     }
-                    placeholder="Ej. 15″ · Montura charra bicolor"
+                    placeholder={
+                      editingIsDog
+                        ? 'Ej. Collar de piel cincelada'
+                        : 'Ej. 15″ · Montura charra bicolor'
+                    }
                     className="w-full p-2.5 text-sm border border-neutral-300"
                   />
                 </div>
@@ -1831,7 +2079,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, subtitleEs: e.target.value })
                     }
-                    placeholder="Ej. Caoba y miel / Grabado plateado"
+                    placeholder={
+                      editingIsDog
+                        ? 'Ej. Ch · M · G · XL'
+                        : 'Ej. Caoba y miel / Grabado plateado'
+                    }
                     className="w-full p-2.5 text-sm border border-neutral-300"
                   />
                 </div>
@@ -1926,7 +2178,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       }
                       className="w-4 h-4 accent-neutral-950"
                     />
-                    <span>Disponible sobre pedido</span>
+                    <span>Esta pieza se hace sobre pedido</span>
                   </label>
                 </div>
               </div>
@@ -1948,7 +2200,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 />
               </div>
 
-              {/* 4. Optional Variations (Sizes, Colors/Finishes, Type, Material, Pictured Finish) */}
+              {/* 4. Optional Variations (Sizes + Optional Neck Range, Colors/Finishes, Type, Material) */}
               <div className="p-4 bg-neutral-50 border border-neutral-200 space-y-4">
                 <div>
                   <p className="text-xs font-extrabold uppercase tracking-wider text-neutral-900">
@@ -2003,7 +2255,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
-                      Tipo (ej. Collar / Pechera)
+                      Tipo (ej. Collar / Correa / Pechera)
                     </label>
                     <input
                       type="text"
@@ -2017,7 +2269,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           },
                         })
                       }
-                      placeholder="Collar / Correa / Pechera"
+                      placeholder="Collar / Correa / Leash / Pechera"
                       className="w-full p-2 text-xs bg-white border border-neutral-300"
                     />
                   </div>
@@ -2043,12 +2295,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
                 </div>
 
-                {/* Sizes */}
+                {/* Sizes + Optional Collar Neck Measurement Range (inches & cm) */}
                 <div className="space-y-2">
                   <label className="block text-[11px] font-bold uppercase text-neutral-700">
                     Tallas / Medidas
                   </label>
-                  <div className="flex gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
                     <input
                       type="text"
                       value={newSizeInput}
@@ -2056,20 +2308,41 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          addVariationOption('sizes', newSizeInput);
+                          addVariationOption('sizes', newSizeInput, newSizeMeasurementInput);
                           setNewSizeInput('');
+                          setNewSizeMeasurementInput('');
                         }
                       }}
-                      placeholder="Ej. 15″, 15½″, 16″ o Ch, M, G, XL"
-                      className="flex-1 p-2 text-xs bg-white border border-neutral-300"
+                      placeholder={
+                        editingIsDog
+                          ? 'Talla (ej. Ch, M, G, XL)'
+                          : 'Medida (ej. 15″, 15½″, 16″)'
+                      }
+                      className="p-2 text-xs bg-white border border-neutral-300"
+                    />
+                    <input
+                      type="text"
+                      value={newSizeMeasurementInput}
+                      onChange={(e) => setNewSizeMeasurementInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addVariationOption('sizes', newSizeInput, newSizeMeasurementInput);
+                          setNewSizeInput('');
+                          setNewSizeMeasurementInput('');
+                        }
+                      }}
+                      placeholder="Rango cuello opcional (18–22″ / 46–56 cm)"
+                      className="p-2 text-xs bg-white border border-neutral-300"
                     />
                     <button
                       type="button"
                       onClick={() => {
-                        addVariationOption('sizes', newSizeInput);
+                        addVariationOption('sizes', newSizeInput, newSizeMeasurementInput);
                         setNewSizeInput('');
+                        setNewSizeMeasurementInput('');
                       }}
-                      className="px-3 py-2 bg-neutral-950 text-white text-xs font-bold cursor-pointer"
+                      className="px-3 py-2 bg-neutral-950 text-white text-xs font-bold cursor-pointer shrink-0"
                     >
                       + Talla
                     </button>
@@ -2079,7 +2352,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       (opt: ProductVariantOption, idx: number) => (
                         <span
                           key={`${opt.label}-${idx}`}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold border ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold border ${
                             opt.available
                               ? 'bg-white border-neutral-950 text-neutral-950'
                               : 'bg-neutral-200 border-neutral-300 text-neutral-500 line-through'
@@ -2088,9 +2361,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => toggleVariationAvailability('sizes', idx)}
-                            className="cursor-pointer"
+                            className="cursor-pointer text-left"
                           >
-                            {opt.label}
+                            <span>{opt.label}</span>
+                            {opt.measurement && (
+                              <span className="ml-1 text-[10px] font-normal text-neutral-500">
+                                ({opt.measurement})
+                              </span>
+                            )}
                           </button>
                           <button
                             type="button"
@@ -2299,7 +2577,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="pt-3 border-t border-neutral-200 flex gap-3">
                 <button
                   type="button"
-                  onClick={() => setEditingProduct(null)}
+                  onClick={closeProductModal}
                   className="flex-1 py-3.5 border border-neutral-300 text-xs font-bold uppercase tracking-wider hover:bg-neutral-50 cursor-pointer"
                 >
                   Cancelar

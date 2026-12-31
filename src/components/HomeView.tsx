@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, Star, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Phone, Star, X } from 'lucide-react';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, GalleryPhoto, Language, Product, Review, SiteSettings } from '../types';
+import { buildTelHref } from '../utils/contact';
 import { ProductCard } from './ProductCard';
 
 interface HomeViewProps {
@@ -56,13 +57,56 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return () => window.clearInterval(timer);
   }, [heroSlides.length, activeSlide]);
 
-  const visibleCategories = categories
-    .filter((c) => c.visible)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const visibleCategories = useMemo(
+    () => categories.filter((c) => c.visible).sort((a, b) => a.sortOrder - b.sortOrder),
+    [categories]
+  );
 
-  const featuredProducts = products.filter((p) => p.featured).slice(0, 8);
-  const displayProducts = featuredProducts.length > 0 ? featuredProducts : products.slice(0, 8);
-  const hasDogCategory = visibleCategories.some((c) => c.id === 'accesorios-perros');
+  const visibleIdSet = useMemo(
+    () => new Set(visibleCategories.map((c) => c.id)),
+    [visibleCategories]
+  );
+
+  // Exclude sold items from Destacados and its fallback list!
+  const availableProducts = useMemo(
+    () => products.filter((p) => p.status !== 'sold'),
+    [products]
+  );
+  const featuredProducts = availableProducts.filter((p) => p.featured).slice(0, 8);
+  const displayProducts =
+    featuredProducts.length > 0 ? featuredProducts : availableProducts.slice(0, 8);
+  const hasDogCategory = visibleIdSet.has('accesorios-perros');
+
+  // Build up to 3 dynamic visible category shortcuts (never shows hidden categories!)
+  const shortcutButtons = useMemo(() => {
+    const list: { id: CategoryId; labelEs: string; labelEn: string }[] = [];
+    if (visibleIdSet.has('monturas')) {
+      list.push({ id: 'monturas', labelEs: 'Monturas', labelEn: 'Saddles' });
+    }
+    if (visibleIdSet.has('frenos-charros') || visibleIdSet.has('frenos-deportivos')) {
+      list.push({ id: 'frenos', labelEs: 'Frenos', labelEn: 'Bits' });
+    }
+    if (visibleIdSet.has('espuelas')) {
+      list.push({ id: 'espuelas', labelEs: 'Espuelas', labelEn: 'Spurs' });
+    }
+    for (const cat of visibleCategories) {
+      if (list.length >= 3) break;
+      if (
+        cat.id === 'monturas' ||
+        cat.id === 'frenos-charros' ||
+        cat.id === 'frenos-deportivos' ||
+        cat.id === 'espuelas'
+      ) {
+        continue;
+      }
+      list.push({
+        id: cat.id,
+        labelEs: cat.id === 'accesorios-perros' ? 'Perros' : cat.nameEs,
+        labelEn: cat.id === 'accesorios-perros' ? 'Dogs' : cat.nameEn,
+      });
+    }
+    return list.slice(0, 3);
+  }, [visibleCategories, visibleIdSet]);
 
   return (
     <div className="bg-white text-neutral-950">
@@ -165,42 +209,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </section>
 
-      {/* ==================== 2. 4 COMPACT CATEGORY SHORTCUTS (IMMEDIATELY BELOW HERO) ==================== */}
+      {/* ==================== 2. 4 COMPACT CATEGORY SHORTCUTS (DYNAMIC + RESPECTS HIDDEN CATEGORIES) ==================== */}
       <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-4 pb-3 sm:pt-7 sm:pb-5">
-        <div className="grid grid-cols-4 gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => onSelectCategory('monturas')}
-            className="py-2.5 sm:py-3 px-1.5 sm:px-3 border border-neutral-200 hover:border-neutral-950 bg-white text-neutral-950 text-[11.5px] sm:text-xs font-semibold text-center transition-colors cursor-pointer truncate"
-          >
-            {lang === 'es' ? 'Monturas' : 'Saddles'}
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectCategory('frenos-charros')}
-            className="py-2.5 sm:py-3 px-1.5 sm:px-3 border border-neutral-200 hover:border-neutral-950 bg-white text-neutral-950 text-[11.5px] sm:text-xs font-semibold text-center transition-colors cursor-pointer truncate"
-          >
-            {lang === 'es' ? 'Frenos' : 'Bits'}
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectCategory('espuelas')}
-            className="py-2.5 sm:py-3 px-1.5 sm:px-3 border border-neutral-200 hover:border-neutral-950 bg-white text-neutral-950 text-[11.5px] sm:text-xs font-semibold text-center transition-colors cursor-pointer truncate"
-          >
-            {lang === 'es' ? 'Espuelas' : 'Spurs'}
-          </button>
+        <div
+          className="grid gap-2 sm:gap-3"
+          style={{
+            gridTemplateColumns: `repeat(${shortcutButtons.length + 1}, minmax(0, 1fr))`,
+          }}
+        >
+          {shortcutButtons.map((btn) => (
+            <button
+              key={btn.id}
+              type="button"
+              onClick={() => onSelectCategory(btn.id)}
+              className="py-2.5 sm:py-3 px-1.5 sm:px-3 border border-neutral-200 hover:border-neutral-950 bg-white text-neutral-950 text-[11.5px] sm:text-xs font-semibold text-center transition-colors cursor-pointer truncate"
+            >
+              {lang === 'es' ? btn.labelEs : btn.labelEn}
+            </button>
+          ))}
           <button
             type="button"
             onClick={onOpenDrawer}
             className="py-2.5 sm:py-3 px-1.5 sm:px-3 border border-neutral-200 hover:border-neutral-950 bg-white text-neutral-950 text-[11.5px] sm:text-xs font-semibold text-center transition-colors cursor-pointer truncate"
           >
-            {lang === 'es' ? 'Categorías' : 'Categories'}
+            <span className="sm:hidden">{t.menu}</span>
+            <span className="hidden sm:inline">
+              {lang === 'es' ? 'Categorías' : 'Categories'}
+            </span>
           </button>
         </div>
       </section>
 
-      {/* ==================== 3. DESTACADOS (FIRST PRODUCTS IMMEDIATELY ABOVE ~850px ON MOBILE) ==================== */}
-      {displayProducts.length > 0 && (
+      {/* ==================== 3. DESTACADOS (EXCLUDES SOLD ITEMS & HIDDEN CATEGORIES) ==================== */}
+      {displayProducts.length > 0 ? (
         <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-3 pb-8 sm:pt-5 sm:pb-14">
           <div className="flex items-baseline justify-between gap-4 mb-4 sm:mb-6">
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-neutral-950">
@@ -226,6 +267,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 onSelect={onSelectProduct}
               />
             ))}
+          </div>
+        </section>
+      ) : (
+        <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-3 pb-8 sm:pt-5 sm:pb-14">
+          <div className="border border-neutral-200 bg-neutral-50 p-6 sm:p-10 text-center space-y-3">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-neutral-950">
+              {t.emptyCatalogTitle}
+            </h2>
+            <p className="text-xs sm:text-sm text-neutral-600 max-w-lg mx-auto">
+              {t.emptyCatalogDesc}
+            </p>
+            <a
+              href={buildTelHref(settings)}
+              className="inline-flex items-center gap-2 mt-1 px-5 py-2.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              <span>{settings.phoneDisplay}</span>
+            </a>
           </div>
         </section>
       )}

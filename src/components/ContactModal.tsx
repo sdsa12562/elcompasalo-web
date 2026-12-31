@@ -61,12 +61,25 @@ export const ContactModal: React.FC<ContactModalProps> = ({
       : buildGeneralWhatsAppMessage(lang);
 
   const selectionSummaryParts: string[] = [];
-  if (activeProd?.selection?.size) {
+  if (activeProd?.selection?.unavailableSize) {
+    selectionSummaryParts.push(
+      `${translateVariantValue(activeProd.selection.unavailableSize, lang)} (${t.variantSoldOut})`
+    );
+  } else if (activeProd?.selection?.size) {
     selectionSummaryParts.push(translateVariantValue(activeProd.selection.size, lang));
   }
-  if (activeProd?.selection?.color) {
+  if (activeProd?.selection?.unavailableColor) {
+    selectionSummaryParts.push(
+      `${translateVariantValue(activeProd.selection.unavailableColor, lang)} (${t.variantSoldOut})`
+    );
+  } else if (activeProd?.selection?.color) {
     selectionSummaryParts.push(translateVariantValue(activeProd.selection.color, lang));
   }
+
+  const isProdSold = activeProd?.product.status === 'sold';
+  const hasUnavailableVar = Boolean(
+    activeProd?.selection?.unavailableSize || activeProd?.selection?.unavailableColor
+  );
 
   return (
     <div
@@ -88,7 +101,9 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             </p>
             <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-white">
               {activeProd
-                ? t.howToBuyTitle
+                ? isProdSold || hasUnavailableVar
+                  ? t.askSimilarBtn
+                  : t.howToBuyTitle
                 : context === 'custom_order'
                   ? t.customOrdersCta
                   : t.contactModalTitle}
@@ -124,7 +139,8 @@ export const ContactModal: React.FC<ContactModalProps> = ({
                   </p>
                 )}
                 <p className="text-[11px] font-semibold text-neutral-400 mt-0.5">
-                  {activeProd.product.sku} · {formatPrice(activeProd.product, lang)}
+                  {activeProd.product.sku} ·{' '}
+                  {isProdSold ? t.statusSold : formatPrice(activeProd.product, lang)}
                 </p>
               </div>
             </div>
@@ -132,23 +148,25 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             <p className="text-sm text-neutral-300 leading-relaxed">{t.contactModalSubtitle}</p>
           )}
 
-          {/* Priority #1: Direct Call */}
+          {/* Priority #1: Direct Call (clean single-line phone number even on 360px screens) */}
           <a
             href={buildTelHref(settings)}
-            className="w-full flex items-center justify-between gap-3 py-4 px-5 bg-white text-neutral-950 hover:bg-neutral-200 transition-colors"
+            className="w-full flex items-center justify-between gap-3 py-4 px-4 sm:px-5 bg-white text-neutral-950 hover:bg-neutral-200 transition-colors"
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <Phone className="w-5 h-5 shrink-0" />
-              <div className="text-left leading-tight">
+              <div className="text-left leading-tight min-w-0">
                 <span className="block text-[10px] font-bold uppercase tracking-[0.18em] text-neutral-500">
                   {lang === 'es' ? 'Llamada directa' : 'Direct Call'}
                 </span>
-                <span className="block text-xl font-black tracking-wide mt-0.5">
+                <span className="block text-lg sm:text-xl font-black tracking-wide mt-0.5 whitespace-nowrap">
                   {settings.phoneDisplay}
                 </span>
               </div>
             </div>
-            <span className="text-xs font-extrabold uppercase tracking-wider">{t.callNow}</span>
+            <span className="hidden sm:inline text-xs font-extrabold uppercase tracking-wider shrink-0">
+              {t.callNow}
+            </span>
           </a>
 
           {/* Priority #2: WhatsApp + Priority #3: SMS (carries product SKU & selection when on a product page!) */}

@@ -127,10 +127,10 @@ export const Header: React.FC<HeaderProps> = ({
               {lang === 'es' ? 'Monturas' : 'Saddles'}
             </button>
           )}
-          {visibleIds.has('frenos-charros') && (
+          {(visibleIds.has('frenos-charros') || visibleIds.has('frenos-deportivos')) && (
             <button
               type="button"
-              onClick={() => onNavigateCatalog('frenos-charros')}
+              onClick={() => onNavigateCatalog('frenos')}
               className="hover:text-white transition-colors cursor-pointer"
             >
               {lang === 'es' ? 'Frenos' : 'Bits'}
@@ -261,34 +261,52 @@ export const Header: React.FC<HeaderProps> = ({
 
             {quickMatches.length > 0 && (
               <div className="mt-2.5 border-t border-neutral-100 pt-2 divide-y divide-neutral-100">
-                {quickMatches.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      onCloseSearch();
-                      onSelectProduct(item.slug);
-                    }}
-                    className="w-full py-2 px-1 flex items-center justify-between gap-3 text-left hover:bg-neutral-50 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src={item.images[0] || '/images/montura-charra.jpg'}
-                        alt={item.nameEs}
-                        className="w-10 h-10 object-contain bg-white border border-neutral-200 p-0.5 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-neutral-950 truncate">
-                          {lang === 'en' && item.nameEn ? item.nameEn : item.nameEs}
-                        </p>
-                        <p className="text-[11px] font-mono text-neutral-400">{item.sku}</p>
+                {quickMatches.map((item) => {
+                  const isSold = item.status === 'sold';
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        onCloseSearch();
+                        onSelectProduct(item.slug);
+                      }}
+                      className="w-full py-2 px-1 flex items-center justify-between gap-3 text-left hover:bg-neutral-50 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={item.images[0] || '/images/montura-charra.jpg'}
+                          alt={item.nameEs}
+                          className={`w-10 h-10 object-contain bg-white border border-neutral-200 p-0.5 shrink-0 ${
+                            isSold ? 'opacity-50 grayscale' : ''
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-neutral-950 truncate">
+                            {lang === 'en' && item.nameEn ? item.nameEn : item.nameEs}
+                          </p>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className="text-[11px] font-mono text-neutral-400">
+                              {item.sku}
+                            </span>
+                            {isSold && (
+                              <span className="px-1.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider bg-neutral-950 text-white">
+                                {t.statusSold}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                    <span className="text-xs font-extrabold text-neutral-900 shrink-0">
-                      {formatPrice(item, lang)}
-                    </span>
-                  </button>
-                ))}
+                      <span
+                        className={`text-xs font-extrabold shrink-0 ${
+                          isSold ? 'line-through text-neutral-400' : 'text-neutral-900'
+                        }`}
+                      >
+                        {formatPrice(item, lang)}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

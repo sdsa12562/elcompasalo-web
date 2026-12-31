@@ -4,17 +4,23 @@ import { DEFAULT_SETTINGS, SEED_GALLERY, SEED_PRODUCTS, SEED_REVIEWS } from '../
 import { Category, GalleryPhoto, Product, Review, SiteSettings } from '../types';
 import { compressImageFile } from '../utils/imageCompress';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const SUPABASE_URL =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? (import.meta.env.VITE_SUPABASE_URL as string | undefined)
+    : undefined;
+const SUPABASE_ANON_KEY =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)
+    : undefined;
 
 export const isCloudConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
-let supabaseClient: SupabaseClient | null = null;
+let defaultSupabaseClient: SupabaseClient | null = null;
 if (isCloudConfigured && SUPABASE_URL && SUPABASE_ANON_KEY) {
-  supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  defaultSupabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 }
 
-// Local browser storage keys (used for instant offline/preview mode before Supabase is linked)
+// Local browser storage keys (strictly for offline/preview Demo Mode before Supabase is linked)
 const LS_KEYS = {
   products: 'ecs_products_v3',
   categories: 'ecs_categories_v1',
@@ -48,7 +54,7 @@ function writeLocal<T>(key: string, value: T): void {
 }
 
 // ---------- Mappers for Supabase snake_case <-> camelCase ----------
-interface DbProductRow {
+export interface DbProductRow {
   id: string;
   slug: string;
   sku: string;
@@ -73,7 +79,7 @@ interface DbProductRow {
   updated_at: string;
 }
 
-interface DbCategoryRow {
+export interface DbCategoryRow {
   id: string;
   name_es: string;
   name_en: string;
@@ -85,6 +91,26 @@ interface DbCategoryRow {
   cover_image: string;
   sort_order: number;
   visible: boolean;
+}
+
+interface DbReviewRow {
+  id: string;
+  customer_name: string;
+  location: string;
+  rating: number;
+  product_bought_es: string;
+  product_bought_en: string | null;
+  comment_es: string;
+  comment_en: string | null;
+  date: string;
+}
+
+interface DbGalleryRow {
+  id: string;
+  image_url: string;
+  caption_es: string;
+  caption_en: string | null;
+  created_at: string;
 }
 
 function fromDbProduct(row: DbProductRow): Product {
@@ -118,7 +144,7 @@ function toDbProduct(p: Product): DbProductRow {
   return {
     id: p.id,
     slug: p.slug,
-    sku: p.sku,
+    sku: p.sku.trim().toUpperCase(),
     category_id: p.categoryId,
     sub_category: p.subCategory ?? p.variations?.itemType ?? null,
     subtitle_es: p.subtitleEs ?? null,
@@ -157,7 +183,7 @@ function fromDbCategory(row: DbCategoryRow): Category {
   };
 }
 
-function toDbCategory(c: Category): DbCategoryRow {
+export function toDbCategory(c: Category): DbCategoryRow {
   return {
     id: c.id,
     name_es: c.nameEs,
@@ -173,332 +199,410 @@ function toDbCategory(c: Category): DbCategoryRow {
   };
 }
 
-// ---------- Public Read API ----------
-export async function fetchAllData(): Promise<{
+/** Minimal Supabase-like client interface so cloud mode can be unit-tested offline cleanly */
+export interface CloudClientLike {
+  from: SupabaseClient['from'];
+  auth: SupabaseClient['auth'];
+  storage: SupabaseClient['storage'];
+}
+
+export interface CatalogDataset {
   products: Product[];
   categories: Category[];
   reviews: Review[];
   gallery: GalleryPhoto[];
   settings: SiteSettings;
-}> {
-  if (!supabaseClient) {
-    const settings: SiteSettings = {
-      ...DEFAULT_SETTINGS,
-      ...readLocal<Partial<SiteSettings>>(LS_KEYS.settings, {}),
-    };
-    const fallbackProducts = settings.productionCleared ? [] : SEED_PRODUCTS;
-    const fallbackReviews = settings.productionCleared ? [] : SEED_REVIEWS;
-    const fallbackGallery = settings.productionCleared ? [] : SEED_GALLERY;
-
-    const categories = [...readLocal<Category[]>(LS_KEYS.categories, DEFAULT_CATEGORIES)].sort(
-      (a, b) => a.sortOrder - b.sortOrder
-    );
-
-    return {
-      products: readLocal<Product[]>(LS_KEYS.products, fallbackProducts),
-      categories,
-      reviews: readLocal<Review[]>(LS_KEYS.reviews, fallbackReviews),
-      gallery: readLocal<GalleryPhoto[]>(LS_KEYS.gallery, fallbackGallery),
-      settings,
-    };
-  }
-
-  const [prodRes, catRes, revRes, galRes, setRes] = await Promise.all([
-    supabaseClient.from('products').select('*').order('created_at', { ascending: false }),
-    supabaseClient.from('categories').select('*').order('sort_order', { ascending: true }),
-    supabaseClient.from('reviews').select('*').order('date', { ascending: false }),
-    supabaseClient.from('gallery_photos').select('*').order('created_at', { ascending: false }),
-    supabaseClient.from('site_settings').select('*').eq('id', 1).maybeSingle(),
-  ]);
-
-  const settings: SiteSettings = setRes.data
-    ? { ...DEFAULT_SETTINGS, ...(setRes.data.data as Partial<SiteSettings>) }
-    : DEFAULT_SETTINGS;
-
-  const cleared = Boolean(settings.productionCleared);
-
-  const products =
-    prodRes.data && prodRes.data.length > 0
-      ? (prodRes.data as DbProductRow[]).map(fromDbProduct)
-      : cleared
-        ? []
-        : SEED_PRODUCTS;
-
-  const categories =
-    catRes.data && catRes.data.length > 0
-      ? (catRes.data as DbCategoryRow[]).map(fromDbCategory).sort((a, b) => a.sortOrder - b.sortOrder)
-      : DEFAULT_CATEGORIES;
-
-  const reviews: Review[] =
-    revRes.data && revRes.data.length > 0
-      ? revRes.data.map((r) => ({
-          id: r.id,
-          customerName: r.customer_name,
-          location: r.location,
-          rating: r.rating,
-          productBoughtEs: r.product_bought_es,
-          productBoughtEn: r.product_bought_en ?? undefined,
-          commentEs: r.comment_es,
-          commentEn: r.comment_en ?? undefined,
-          date: r.date,
-        }))
-      : cleared
-        ? []
-        : SEED_REVIEWS;
-
-  const gallery: GalleryPhoto[] =
-    galRes.data && galRes.data.length > 0
-      ? galRes.data.map((g) => ({
-          id: g.id,
-          imageUrl: g.image_url,
-          captionEs: g.caption_es,
-          captionEn: g.caption_en ?? undefined,
-          createdAt: g.created_at,
-        }))
-      : cleared
-        ? []
-        : SEED_GALLERY;
-
-  return { products, categories, reviews, gallery, settings };
-}
-
-// ---------- Admin Auth ----------
-export async function checkAdminSession(): Promise<{ authenticated: boolean; email?: string }> {
-  if (!supabaseClient) {
-    return { authenticated: sessionStorage.getItem('ecs_local_auth') === '1', email: 'Modo Local (Demo)' };
-  }
-  const { data } = await supabaseClient.auth.getSession();
-  return {
-    authenticated: Boolean(data.session),
-    email: data.session?.user?.email,
-  };
-}
-
-export async function signInAdmin(credentials: { email?: string; password: string }): Promise<void> {
-  if (!supabaseClient) {
-    const savedPin = localStorage.getItem(LS_KEYS.localPin) || DEFAULT_LOCAL_PIN;
-    if (credentials.password.trim() !== savedPin) {
-      throw new Error('PIN incorrecto. (PIN inicial de prueba: 2026)');
-    }
-    sessionStorage.setItem('ecs_local_auth', '1');
-    return;
-  }
-  if (!credentials.email) {
-    throw new Error('Ingresa tu correo electrónico.');
-  }
-  const { error } = await supabaseClient.auth.signInWithPassword({
-    email: credentials.email.trim(),
-    password: credentials.password,
-  });
-  if (error) {
-    throw new Error('Correo o contraseña incorrectos.');
-  }
-}
-
-export async function signOutAdmin(): Promise<void> {
-  if (!supabaseClient) {
-    sessionStorage.removeItem('ecs_local_auth');
-    return;
-  }
-  await supabaseClient.auth.signOut();
-}
-
-// ---------- Image Upload (Auto-compressed on Phone/PC) ----------
-export async function uploadProductImage(file: File, folder = 'products'): Promise<string> {
-  const { blob, dataUrl } = await compressImageFile(file, 1280, 0.82);
-
-  if (!supabaseClient) {
-    return dataUrl;
-  }
-
-  const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-  const { error } = await supabaseClient.storage.from('catalog-images').upload(fileName, blob, {
-    contentType: 'image/jpeg',
-    upsert: false,
-  });
-
-  if (error) {
-    throw new Error(`No se pudo subir la imagen: ${error.message}`);
-  }
-
-  const { data } = supabaseClient.storage.from('catalog-images').getPublicUrl(fileName);
-  return data.publicUrl;
-}
-
-// ---------- Product CRUD ----------
-export async function saveProduct(product: Product): Promise<Product> {
-  const updated: Product = { ...product, updatedAt: new Date().toISOString() };
-
-  if (!supabaseClient) {
-    const settings = { ...DEFAULT_SETTINGS, ...readLocal<Partial<SiteSettings>>(LS_KEYS.settings, {}) };
-    const fallback = settings.productionCleared ? [] : SEED_PRODUCTS;
-    const list = readLocal<Product[]>(LS_KEYS.products, fallback);
-    const idx = list.findIndex((p) => p.id === updated.id);
-    const next = idx >= 0 ? list.map((p) => (p.id === updated.id ? updated : p)) : [updated, ...list];
-    writeLocal(LS_KEYS.products, next);
-    return updated;
-  }
-
-  const { error } = await supabaseClient.from('products').upsert(toDbProduct(updated));
-  if (error) throw new Error(error.message);
-  return updated;
-}
-
-export async function deleteProduct(productId: string): Promise<void> {
-  if (!supabaseClient) {
-    const list = readLocal<Product[]>(LS_KEYS.products, SEED_PRODUCTS);
-    writeLocal(
-      LS_KEYS.products,
-      list.filter((p) => p.id !== productId)
-    );
-    return;
-  }
-  const { error } = await supabaseClient.from('products').delete().eq('id', productId);
-  if (error) throw new Error(error.message);
-}
-
-// ---------- Category CRUD ----------
-export async function saveCategories(categories: Category[]): Promise<Category[]> {
-  const normalized = categories.map((c, idx) => ({ ...c, sortOrder: idx }));
-
-  if (!supabaseClient) {
-    writeLocal(LS_KEYS.categories, normalized);
-    return normalized;
-  }
-
-  const rows = normalized.map(toDbCategory);
-  const { error } = await supabaseClient.from('categories').upsert(rows);
-  if (error) throw new Error(error.message);
-  return normalized;
-}
-
-export async function saveCategory(category: Category): Promise<Category> {
-  if (!supabaseClient) {
-    const list = readLocal<Category[]>(LS_KEYS.categories, DEFAULT_CATEGORIES);
-    const idx = list.findIndex((c) => c.id === category.id);
-    const next =
-      idx >= 0 ? list.map((c) => (c.id === category.id ? category : c)) : [...list, category];
-    writeLocal(LS_KEYS.categories, next);
-    return category;
-  }
-
-  const { error } = await supabaseClient.from('categories').upsert(toDbCategory(category));
-  if (error) throw new Error(error.message);
-  return category;
-}
-
-// ---------- Reviews CRUD ----------
-export async function saveReview(review: Review): Promise<Review> {
-  if (!supabaseClient) {
-    const settings = { ...DEFAULT_SETTINGS, ...readLocal<Partial<SiteSettings>>(LS_KEYS.settings, {}) };
-    const list = readLocal<Review[]>(LS_KEYS.reviews, settings.productionCleared ? [] : SEED_REVIEWS);
-    const idx = list.findIndex((r) => r.id === review.id);
-    const next = idx >= 0 ? list.map((r) => (r.id === review.id ? review : r)) : [review, ...list];
-    writeLocal(LS_KEYS.reviews, next);
-    return review;
-  }
-  const { error } = await supabaseClient.from('reviews').upsert({
-    id: review.id,
-    customer_name: review.customerName,
-    location: review.location,
-    rating: review.rating,
-    product_bought_es: review.productBoughtEs,
-    product_bought_en: review.productBoughtEn ?? null,
-    comment_es: review.commentEs,
-    comment_en: review.commentEn ?? null,
-    date: review.date,
-  });
-  if (error) throw new Error(error.message);
-  return review;
-}
-
-export async function deleteReview(reviewId: string): Promise<void> {
-  if (!supabaseClient) {
-    const list = readLocal<Review[]>(LS_KEYS.reviews, SEED_REVIEWS);
-    writeLocal(
-      LS_KEYS.reviews,
-      list.filter((r) => r.id !== reviewId)
-    );
-    return;
-  }
-  const { error } = await supabaseClient.from('reviews').delete().eq('id', reviewId);
-  if (error) throw new Error(error.message);
-}
-
-// ---------- Gallery CRUD ----------
-export async function saveGalleryPhoto(photo: GalleryPhoto): Promise<GalleryPhoto> {
-  if (!supabaseClient) {
-    const settings = { ...DEFAULT_SETTINGS, ...readLocal<Partial<SiteSettings>>(LS_KEYS.settings, {}) };
-    const list = readLocal<GalleryPhoto[]>(
-      LS_KEYS.gallery,
-      settings.productionCleared ? [] : SEED_GALLERY
-    );
-    writeLocal(LS_KEYS.gallery, [photo, ...list.filter((g) => g.id !== photo.id)]);
-    return photo;
-  }
-  const { error } = await supabaseClient.from('gallery_photos').upsert({
-    id: photo.id,
-    image_url: photo.imageUrl,
-    caption_es: photo.captionEs,
-    caption_en: photo.captionEn ?? null,
-    created_at: photo.createdAt,
-  });
-  if (error) throw new Error(error.message);
-  return photo;
-}
-
-export async function deleteGalleryPhoto(photoId: string): Promise<void> {
-  if (!supabaseClient) {
-    const list = readLocal<GalleryPhoto[]>(LS_KEYS.gallery, SEED_GALLERY);
-    writeLocal(
-      LS_KEYS.gallery,
-      list.filter((g) => g.id !== photoId)
-    );
-    return;
-  }
-  const { error } = await supabaseClient.from('gallery_photos').delete().eq('id', photoId);
-  if (error) throw new Error(error.message);
-}
-
-// ---------- Site Settings ----------
-export async function saveSiteSettings(settings: SiteSettings): Promise<SiteSettings> {
-  if (!supabaseClient) {
-    writeLocal(LS_KEYS.settings, settings);
-    return settings;
-  }
-  const { error } = await supabaseClient.from('site_settings').upsert({
-    id: 1,
-    data: settings,
-    updated_at: new Date().toISOString(),
-  });
-  if (error) throw new Error(error.message);
-  return settings;
 }
 
 /**
- * Wipes all placeholder products and demo reviews so the uncle starts clean before launch,
- * while preserving business settings, logo, hero images, and categories.
+ * Ensures all 14 default categories exist in Supabase before/during category mutations
+ * without overwriting any existing customized names, visibility, or order.
  */
-export async function prepareForProduction(currentSettings: SiteSettings): Promise<void> {
-  const nextSettings: SiteSettings = { ...currentSettings, productionCleared: true };
+async function ensureCloudDefaultCategoriesSeeded(
+  client: CloudClientLike,
+  skipId?: string
+): Promise<void> {
+  const { data: existingRows, error: readErr } = await client
+    .from('categories')
+    .select('id');
 
-  if (!supabaseClient) {
-    writeLocal<Product[]>(LS_KEYS.products, []);
-    writeLocal<Review[]>(LS_KEYS.reviews, []);
-    writeLocal<SiteSettings>(LS_KEYS.settings, nextSettings);
-    return;
+  if (readErr) {
+    throw new Error(`No se pudieron leer las categorías en la nube: ${readErr.message}`);
   }
 
-  await Promise.all([
-    supabaseClient.from('products').delete().neq('id', '__never__'),
-    supabaseClient.from('reviews').delete().neq('id', '__never__'),
-    supabaseClient.from('site_settings').upsert({
-      id: 1,
-      data: nextSettings,
-      updated_at: new Date().toISOString(),
-    }),
-  ]);
+  const existingIds = new Set(((existingRows || []) as { id: string }[]).map((r) => r.id));
+  const missingDefaults = DEFAULT_CATEGORIES.filter(
+    (c) => !existingIds.has(c.id) && c.id !== skipId
+  );
+
+  if (missingDefaults.length === 0) return;
+
+  const { error: seedErr } = await client
+    .from('categories')
+    .upsert(missingDefaults.map(toDbCategory), { onConflict: 'id', ignoreDuplicates: true });
+
+  if (seedErr) {
+    throw new Error(`No se pudieron inicializar las categorías base: ${seedErr.message}`);
+  }
 }
+
+export function createDataService(client: CloudClientLike | null) {
+  // ---------- Public Read API ----------
+  async function fetchAllData(): Promise<CatalogDataset> {
+    if (!client) {
+      // Strictly local Demo Mode (before Supabase is linked)
+      const settings: SiteSettings = {
+        ...DEFAULT_SETTINGS,
+        ...readLocal<Partial<SiteSettings>>(LS_KEYS.settings, {}),
+      };
+      const categories = [...readLocal<Category[]>(LS_KEYS.categories, DEFAULT_CATEGORIES)].sort(
+        (a, b) => a.sortOrder - b.sortOrder
+      );
+
+      return {
+        products: readLocal<Product[]>(LS_KEYS.products, SEED_PRODUCTS),
+        categories,
+        reviews: readLocal<Review[]>(LS_KEYS.reviews, SEED_REVIEWS),
+        gallery: readLocal<GalleryPhoto[]>(LS_KEYS.gallery, SEED_GALLERY),
+        settings,
+      };
+    }
+
+    // Live Cloud Mode: NEVER inject fake demo products, reviews, or gallery items!
+    const [prodRes, catRes, revRes, galRes, setRes] = await Promise.all([
+      client.from('products').select('*').order('created_at', { ascending: false }),
+      client.from('categories').select('*').order('sort_order', { ascending: true }),
+      client.from('reviews').select('*').order('date', { ascending: false }),
+      client.from('gallery_photos').select('*').order('created_at', { ascending: false }),
+      client.from('site_settings').select('*').eq('id', 1).maybeSingle(),
+    ]);
+
+    const firstError =
+      prodRes.error || catRes.error || revRes.error || galRes.error || setRes.error;
+    if (firstError) {
+      throw new Error(firstError.message || 'No se pudo conectar con la base de datos.');
+    }
+
+    const settings: SiteSettings = setRes.data
+      ? { ...DEFAULT_SETTINGS, ...((setRes.data as { data?: Partial<SiteSettings> }).data || {}) }
+      : { ...DEFAULT_SETTINGS };
+
+    const products = ((prodRes.data || []) as DbProductRow[]).map(fromDbProduct);
+
+    // If categories table is empty on a fresh DB, present all 14 defaults cleanly.
+    // If partially populated (e.g. legacy DB before seed), merge missing defaults cleanly on read too.
+    const dbCategories = ((catRes.data || []) as DbCategoryRow[]).map(fromDbCategory);
+    let categories: Category[];
+    if (dbCategories.length === 0) {
+      categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+    } else {
+      const dbIds = new Set(dbCategories.map((c) => c.id));
+      const missing = DEFAULT_CATEGORIES.filter((d) => !dbIds.has(d.id)).map((d) => ({ ...d }));
+      categories = [...dbCategories, ...missing].sort((a, b) => a.sortOrder - b.sortOrder);
+    }
+
+    const reviews: Review[] = ((revRes.data || []) as DbReviewRow[]).map((r) => ({
+      id: r.id,
+      customerName: r.customer_name,
+      location: r.location,
+      rating: r.rating,
+      productBoughtEs: r.product_bought_es,
+      productBoughtEn: r.product_bought_en ?? undefined,
+      commentEs: r.comment_es,
+      commentEn: r.comment_en ?? undefined,
+      date: r.date,
+    }));
+
+    const gallery: GalleryPhoto[] = ((galRes.data || []) as DbGalleryRow[]).map((g) => ({
+      id: g.id,
+      imageUrl: g.image_url,
+      captionEs: g.caption_es,
+      captionEn: g.caption_en ?? undefined,
+      createdAt: g.created_at,
+    }));
+
+    return { products, categories, reviews, gallery, settings };
+  }
+
+  // ---------- Admin Auth ----------
+  async function checkAdminSession(): Promise<{ authenticated: boolean; email?: string }> {
+    if (!client) {
+      return {
+        authenticated: sessionStorage.getItem('ecs_local_auth') === '1',
+        email: 'Modo Local (Demo)',
+      };
+    }
+    const { data, error } = await client.auth.getSession();
+    if (error) {
+      return { authenticated: false };
+    }
+    return {
+      authenticated: Boolean(data.session),
+      email: data.session?.user?.email,
+    };
+  }
+
+  async function signInAdmin(credentials: { email?: string; password: string }): Promise<void> {
+    if (!client) {
+      const savedPin = localStorage.getItem(LS_KEYS.localPin) || DEFAULT_LOCAL_PIN;
+      if (credentials.password.trim() !== savedPin) {
+        throw new Error('PIN incorrecto. (PIN inicial de prueba: 2026)');
+      }
+      sessionStorage.setItem('ecs_local_auth', '1');
+      return;
+    }
+    if (!credentials.email) {
+      throw new Error('Ingresa tu correo electrónico.');
+    }
+    const { error } = await client.auth.signInWithPassword({
+      email: credentials.email.trim(),
+      password: credentials.password,
+    });
+    if (error) {
+      throw new Error('Correo o contraseña incorrectos.');
+    }
+  }
+
+  async function signOutAdmin(): Promise<void> {
+    if (!client) {
+      sessionStorage.removeItem('ecs_local_auth');
+      return;
+    }
+    const { error } = await client.auth.signOut();
+    if (error) throw new Error(error.message);
+  }
+
+  // ---------- Image Upload (Auto-compressed on Phone/PC) ----------
+  async function uploadProductImage(file: File, folder = 'products'): Promise<string> {
+    const { blob, dataUrl } = await compressImageFile(file, 1280, 0.82);
+
+    if (!client) {
+      return dataUrl;
+    }
+
+    const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const { error } = await client.storage.from('catalog-images').upload(fileName, blob, {
+      contentType: 'image/jpeg',
+      upsert: false,
+    });
+
+    if (error) {
+      throw new Error(`No se pudo subir la imagen: ${error.message}`);
+    }
+
+    const { data } = client.storage.from('catalog-images').getPublicUrl(fileName);
+    return data.publicUrl;
+  }
+
+  // ---------- Product CRUD ----------
+  async function saveProduct(product: Product): Promise<Product> {
+    const normalizedSku = product.sku.trim().toUpperCase();
+    if (!normalizedSku) {
+      throw new Error('El código / SKU del producto es obligatorio.');
+    }
+    const updated: Product = {
+      ...product,
+      sku: normalizedSku,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (!client) {
+      const list = readLocal<Product[]>(LS_KEYS.products, SEED_PRODUCTS);
+      const duplicate = list.find(
+        (p) => p.id !== updated.id && p.sku.trim().toUpperCase() === normalizedSku
+      );
+      if (duplicate) {
+        throw new Error(`Ya existe un artículo con el código ${normalizedSku}. Usa un código único.`);
+      }
+      const idx = list.findIndex((p) => p.id === updated.id);
+      const next =
+        idx >= 0 ? list.map((p) => (p.id === updated.id ? updated : p)) : [updated, ...list];
+      writeLocal(LS_KEYS.products, next);
+      return updated;
+    }
+
+    const { error } = await client.from('products').upsert(toDbProduct(updated));
+    if (error) {
+      if (error.message.toLowerCase().includes('sku') || error.code === '23505') {
+        throw new Error(
+          `El código ${normalizedSku} o enlace ya existe en la base de datos. Usa un código único.`
+        );
+      }
+      throw new Error(`No se pudo guardar el producto: ${error.message}`);
+    }
+    return updated;
+  }
+
+  async function deleteProduct(productId: string): Promise<void> {
+    if (!client) {
+      const list = readLocal<Product[]>(LS_KEYS.products, SEED_PRODUCTS);
+      writeLocal(
+        LS_KEYS.products,
+        list.filter((p) => p.id !== productId)
+      );
+      return;
+    }
+    const { error } = await client.from('products').delete().eq('id', productId);
+    if (error) throw new Error(`No se pudo eliminar el producto: ${error.message}`);
+  }
+
+  // ---------- Category CRUD (preserves all 14+ categories on partial/first cloud mutation!) ----------
+  async function saveCategories(categories: Category[]): Promise<Category[]> {
+    const providedIds = new Set(categories.map((c) => c.id));
+    const missingDefaults = DEFAULT_CATEGORIES.filter((d) => !providedIds.has(d.id));
+    const normalized = [...categories, ...missingDefaults].map((c, idx) => ({
+      ...c,
+      sortOrder: idx,
+    }));
+
+    if (!client) {
+      writeLocal(LS_KEYS.categories, normalized);
+      return normalized;
+    }
+
+    await ensureCloudDefaultCategoriesSeeded(client);
+    const rows = normalized.map(toDbCategory);
+    const { error } = await client.from('categories').upsert(rows);
+    if (error) throw new Error(`No se pudieron guardar las categorías: ${error.message}`);
+    return normalized;
+  }
+
+  async function saveCategory(category: Category): Promise<Category> {
+    if (!client) {
+      const list = readLocal<Category[]>(LS_KEYS.categories, DEFAULT_CATEGORIES);
+      const idx = list.findIndex((c) => c.id === category.id);
+      const next =
+        idx >= 0 ? list.map((c) => (c.id === category.id ? category : c)) : [...list, category];
+      writeLocal(LS_KEYS.categories, next);
+      return category;
+    }
+
+    // Seed all missing default categories first (ignoring duplicates so custom names/visibility stay intact)
+    await ensureCloudDefaultCategoriesSeeded(client, category.id);
+
+    const { error } = await client.from('categories').upsert(toDbCategory(category));
+    if (error) throw new Error(`No se pudo guardar la categoría: ${error.message}`);
+    return category;
+  }
+
+  // ---------- Reviews CRUD ----------
+  async function saveReview(review: Review): Promise<Review> {
+    if (!client) {
+      const list = readLocal<Review[]>(LS_KEYS.reviews, SEED_REVIEWS);
+      const idx = list.findIndex((r) => r.id === review.id);
+      const next =
+        idx >= 0 ? list.map((r) => (r.id === review.id ? review : r)) : [review, ...list];
+      writeLocal(LS_KEYS.reviews, next);
+      return review;
+    }
+    const { error } = await client.from('reviews').upsert({
+      id: review.id,
+      customer_name: review.customerName,
+      location: review.location,
+      rating: review.rating,
+      product_bought_es: review.productBoughtEs,
+      product_bought_en: review.productBoughtEn ?? null,
+      comment_es: review.commentEs,
+      comment_en: review.commentEn ?? null,
+      date: review.date,
+    });
+    if (error) throw new Error(`No se pudo guardar la reseña: ${error.message}`);
+    return review;
+  }
+
+  async function deleteReview(reviewId: string): Promise<void> {
+    if (!client) {
+      const list = readLocal<Review[]>(LS_KEYS.reviews, SEED_REVIEWS);
+      writeLocal(
+        LS_KEYS.reviews,
+        list.filter((r) => r.id !== reviewId)
+      );
+      return;
+    }
+    const { error } = await client.from('reviews').delete().eq('id', reviewId);
+    if (error) throw new Error(`No se pudo eliminar la reseña: ${error.message}`);
+  }
+
+  // ---------- Gallery CRUD ----------
+  async function saveGalleryPhoto(photo: GalleryPhoto): Promise<GalleryPhoto> {
+    if (!client) {
+      const list = readLocal<GalleryPhoto[]>(LS_KEYS.gallery, SEED_GALLERY);
+      writeLocal(LS_KEYS.gallery, [photo, ...list.filter((g) => g.id !== photo.id)]);
+      return photo;
+    }
+    const { error } = await client.from('gallery_photos').upsert({
+      id: photo.id,
+      image_url: photo.imageUrl,
+      caption_es: photo.captionEs,
+      caption_en: photo.captionEn ?? null,
+      created_at: photo.createdAt,
+    });
+    if (error) throw new Error(`No se pudo guardar la foto: ${error.message}`);
+    return photo;
+  }
+
+  async function deleteGalleryPhoto(photoId: string): Promise<void> {
+    if (!client) {
+      const list = readLocal<GalleryPhoto[]>(LS_KEYS.gallery, SEED_GALLERY);
+      writeLocal(
+        LS_KEYS.gallery,
+        list.filter((g) => g.id !== photoId)
+      );
+      return;
+    }
+    const { error } = await client.from('gallery_photos').delete().eq('id', photoId);
+    if (error) throw new Error(`No se pudo eliminar la foto: ${error.message}`);
+  }
+
+  // ---------- Site Settings ----------
+  async function saveSiteSettings(settings: SiteSettings): Promise<SiteSettings> {
+    if (!client) {
+      writeLocal(LS_KEYS.settings, settings);
+      return settings;
+    }
+    const { error } = await client.from('site_settings').upsert({
+      id: 1,
+      data: settings,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(`No se pudieron guardar los ajustes: ${error.message}`);
+    return settings;
+  }
+
+  return {
+    fetchAllData,
+    checkAdminSession,
+    signInAdmin,
+    signOutAdmin,
+    uploadProductImage,
+    saveProduct,
+    deleteProduct,
+    saveCategories,
+    saveCategory,
+    saveReview,
+    deleteReview,
+    saveGalleryPhoto,
+    deleteGalleryPhoto,
+    saveSiteSettings,
+  };
+}
+
+const defaultService = createDataService(defaultSupabaseClient);
+
+export const fetchAllData = defaultService.fetchAllData;
+export const checkAdminSession = defaultService.checkAdminSession;
+export const signInAdmin = defaultService.signInAdmin;
+export const signOutAdmin = defaultService.signOutAdmin;
+export const uploadProductImage = defaultService.uploadProductImage;
+export const saveProduct = defaultService.saveProduct;
+export const deleteProduct = defaultService.deleteProduct;
+export const saveCategories = defaultService.saveCategories;
+export const saveCategory = defaultService.saveCategory;
+export const saveReview = defaultService.saveReview;
+export const deleteReview = defaultService.deleteReview;
+export const saveGalleryPhoto = defaultService.saveGalleryPhoto;
+export const deleteGalleryPhoto = defaultService.deleteGalleryPhoto;
+export const saveSiteSettings = defaultService.saveSiteSettings;
 
 export function resetLocalDemoData(): void {
   localStorage.removeItem(LS_KEYS.products);

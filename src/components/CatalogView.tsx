@@ -3,7 +3,7 @@ import { Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
 import { buildCategoryMap } from '../data/categories';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language, Product } from '../types';
-import { SelectedVariantSummary } from '../utils/contact';
+import { CatalogNavOptions, SelectedVariantSummary } from '../utils/contact';
 import {
   getVariantGroupLabels,
   translateVariantValue,
@@ -16,10 +16,9 @@ interface CatalogViewProps {
   products: Product[];
   categories: Category[];
   selectedCategory?: CategoryId;
-  initialSearch?: string;
   searchFocusToken: number;
   previousCategory?: CategoryId;
-  onSelectCategory: (categoryId?: CategoryId) => void;
+  onSelectCategory: (categoryId?: CategoryId, options?: CatalogNavOptions) => void;
   onSelectProduct: (slug: string, selection?: SelectedVariantSummary) => void;
 }
 
@@ -40,24 +39,39 @@ function readUrlFilterParams() {
   };
 }
 
+function useCompactMobile(): boolean {
+  const [compact, setCompact] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = () => setCompact(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return compact;
+}
+
 export const CatalogView: React.FC<CatalogViewProps> = ({
   lang,
   products,
   categories,
   selectedCategory,
-  initialSearch,
   searchFocusToken,
   previousCategory,
   onSelectCategory,
   onSelectProduct,
 }) => {
   const t = getT(lang);
+  const isCompactMobile = useCompactMobile();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Hydrate initial filter state directly from URL query params (so Back restores everything!)
+  // Hydrate filter state directly from current URL query params on mount
+  // (App keys CatalogView per navigation/popstate, so fresh category changes NEVER leak stale filters!)
   const initialParams = useMemo(() => readUrlFilterParams(), []);
 
-  const [search, setSearch] = useState(initialSearch ?? initialParams.q);
+  const [search, setSearch] = useState(initialParams.q);
   const [selectedType, setSelectedType] = useState(initialParams.tipo);
   const [selectedSize, setSelectedSize] = useState(initialParams.talla);
   const [selectedColor, setSelectedColor] = useState(initialParams.color);
@@ -66,30 +80,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const [sortBy, setSortBy] = useState<SortMode>(initialParams.orden);
   const [availableOnly, setAvailableOnly] = useState(initialParams.disponible);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
-
-  // Re-sync state when browser Back/Forward fires popstate
-  useEffect(() => {
-    const syncFromUrl = () => {
-      const p = readUrlFilterParams();
-      setSearch(p.q);
-      setSelectedType(p.tipo);
-      setSelectedSize(p.talla);
-      setSelectedColor(p.color);
-      setSelectedMaterial(p.material);
-      setPriceBand(p.precio);
-      setSortBy(p.orden);
-      setAvailableOnly(p.disponible);
-    };
-    window.addEventListener('popstate', syncFromUrl);
-    return () => window.removeEventListener('popstate', syncFromUrl);
-  }, []);
-
-  // Sync if App navigated with an explicit initialSearch
-  useEffect(() => {
-    if (typeof initialSearch === 'string') {
-      setSearch(initialSearch);
-    }
-  }, [initialSearch]);
 
   // Focus on-page search input when user taps magnifying glass in Header while on Catalog
   useEffect(() => {
@@ -101,9 +91,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     }
   }, [searchFocusToken]);
 
-  // Persist current filter/sort/search state into URL query params via replaceState
+  // Persist current in-view filter/sort/search edits into URL query params via replaceState
   useEffect(() => {
-    const basePath = selectedCategory ? `/categoria/${selectedCategory}` : '/catalogo';
+    const basePath = selectedCategory
+      ? `/categoria/${encodeURIComponent(selectedCategory)}`
+      : '/catalogo';
     const params = new URLSearchParams();
     if (search.trim()) params.set('q', search.trim());
     if (selectedType) params.set('tipo', selectedType);
@@ -149,15 +141,54 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     () => categories.filter((c) => c.visible).sort((a, b) => a.sortOrder - b.sortOrder),
     [categories]
   );
+  const visibleIdSet = useMemo(
+    () => new Set(visibleCategories.map((c) => c.id)),
+    [visibleCategories]
+  );
   const catMap = useMemo(() => buildCategoryMap(categories), [categories]);
-  const activeCategory = selectedCategory ? catMap[selectedCategory] : undefined;
+
+  const hasFrenosCharros = visibleIdSet.has('frenos-charros');
+  const hasFrenosDeportivos = visibleIdSet.has('frenos-deportivos');
+  const isFrenosCombined = selectedCategory === 'frenos';
+  const isBitCategory =
+    selectedCategory === 'frenos' ||
+    selectedCategory === 'frenos-charros' ||
+    selectedCategory === 'frenos-deportivos';
+
+  const activeCategory =
+    selectedCategory && !isFrenosCombined ? catMap[selectedCategory] : undefined;
+
+  const isSelectedCategoryHidden = useMemo(() => {
+    if (!selectedCategory) return false;
+    if (isFrenosCombined) return !hasFrenosCharros && !hasFrenosDeportivos;
+    return !visibleIdSet.has(selectedCategory);
+  }, [selectedCategory, isFrenosCombined, hasFrenosCharros, hasFrenosDeportivos, visibleIdSet]);
+
+  const matchesCategory = (p: Product): boolean => {
+    if (!selectedCategory) return true;
+    if (isFrenosCombined) {
+      return (
+        (p.categoryId === 'frenos-charros' && hasFrenosCharros) ||
+        (p.categoryId === 'frenos-deportivos' && hasFrenosDeportivos)
+      );
+    }
+    return p.categoryId === selectedCategory;
+  };
 
   // Category-relevant facets ONLY!
-  // Never mix dog collar sizes (Ch/M/G/XL) when shopping for saddles (15″/15½″/16″) or vice versa.
   const categoryScopedProducts = useMemo(
-    () => (selectedCategory ? products.filter((p) => p.categoryId === selectedCategory) : []),
-    [products, selectedCategory]
+    () => (selectedCategory && !isSelectedCategoryHidden ? products.filter(matchesCategory) : []),
+    [products, selectedCategory, isSelectedCategoryHidden, isFrenosCombined, hasFrenosCharros, hasFrenosDeportivos]
   );
+
+  // Dynamically scope sizes, colors & materials to the active sub-type (e.g. Collar never suggests 1.8 m leash lengths!)
+  const typeScopedProducts = useMemo(() => {
+    if (!selectedType) return categoryScopedProducts;
+    return categoryScopedProducts.filter((p) => {
+      const pType = p.variations?.itemType || p.subCategory || '';
+      return variantLabelMatches(pType, selectedType);
+    });
+  }, [categoryScopedProducts, selectedType]);
 
   const facetOptions = useMemo(() => {
     const types = new Set<string>();
@@ -168,6 +199,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     for (const p of categoryScopedProducts) {
       const itemType = p.variations?.itemType || p.subCategory;
       if (itemType) types.add(itemType);
+    }
+
+    for (const p of typeScopedProducts) {
       if (p.variations?.material) materials.add(p.variations.material);
       for (const s of p.variations?.sizes || []) {
         if (s.label) sizes.add(s.label);
@@ -183,19 +217,38 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       colors: Array.from(colors),
       materials: Array.from(materials),
     };
-  }, [categoryScopedProducts]);
+  }, [categoryScopedProducts, typeScopedProducts]);
 
-  // Clear irrelevant category facets if switching category programmatically
+  // Clear incompatible selectedSize/Color/Material when changing sub-type (e.g. Leash -> Collar)
+  const handleSelectType = (nextType: string) => {
+    const resolved = selectedType === nextType ? '' : nextType;
+    setSelectedType(resolved);
+    if (resolved) {
+      const matchingProds = categoryScopedProducts.filter((p) =>
+        variantLabelMatches(p.variations?.itemType || p.subCategory || '', resolved)
+      );
+      const validSizes = matchingProds.flatMap((p) => (p.variations?.sizes || []).map((s) => s.label));
+      const validColors = matchingProds.flatMap((p) => (p.variations?.colors || []).map((c) => c.label));
+      if (selectedSize && !validSizes.some((s) => variantLabelMatches(s, selectedSize))) {
+        setSelectedSize('');
+      }
+      if (selectedColor && !validColors.some((c) => variantLabelMatches(c, selectedColor))) {
+        setSelectedColor('');
+      }
+    }
+  };
+
+  // Fresh category change pushes a clean URL with incompatible filters cleared!
   const handleCategorySwitch = (nextCat?: CategoryId) => {
-    setSelectedType('');
-    setSelectedSize('');
-    setSelectedColor('');
-    setSelectedMaterial('');
     onSelectCategory(nextCat);
   };
 
   // Variant-aware matching + separation of made-to-order alternatives when Solo disponibles is active
   const { primaryProducts, madeToOrderProducts } = useMemo(() => {
+    if (isSelectedCategoryHidden) {
+      return { primaryProducts: [], madeToOrderProducts: [] };
+    }
+
     const q = search
       .trim()
       .toLowerCase()
@@ -203,12 +256,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       .replace(/[\u0300-\u036f]/g, '');
 
     const matchesBase = (p: Product) => {
-      if (selectedCategory && p.categoryId !== selectedCategory) return false;
+      if (!matchesCategory(p)) return false;
       if (availableOnly && p.status === 'sold') return false;
 
       if (selectedType) {
         const pType = p.variations?.itemType || p.subCategory || '';
-        if (pType !== selectedType) return false;
+        if (!variantLabelMatches(pType, selectedType)) return false;
       }
 
       if (selectedSize) {
@@ -299,6 +352,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     products,
     catMap,
     selectedCategory,
+    isSelectedCategoryHidden,
+    isFrenosCombined,
+    hasFrenosCharros,
+    hasFrenosDeportivos,
     availableOnly,
     selectedType,
     selectedSize,
@@ -310,6 +367,38 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   ]);
 
   const totalShown = primaryProducts.length + madeToOrderProducts.length;
+
+  /**
+   * When "Solo disponibles" is OFF and a size/finish filter matches a sold-out variation,
+   * show a clear badge on the card (e.g., "16″ agotada" / "16″ sold out").
+   */
+  const getSoldOutVariantNotice = (product: Product): string | undefined => {
+    if (availableOnly || product.status === 'sold') return undefined;
+    const notes: string[] = [];
+    if (selectedSize) {
+      const matched = (product.variations?.sizes || []).find((s) =>
+        variantLabelMatches(s.label, selectedSize)
+      );
+      if (matched && !matched.available) {
+        notes.push(
+          `${translateVariantValue(matched.label, lang)} ${t.variantSoldOutFem}`
+        );
+      }
+    }
+    if (selectedColor) {
+      const matched = (product.variations?.colors || []).find((c) =>
+        variantLabelMatches(c.label, selectedColor)
+      );
+      if (matched && !matched.available) {
+        notes.push(
+          `${translateVariantValue(matched.label, lang)} ${
+            lang === 'es' ? 'agotado' : 'sold out'
+          }`
+        );
+      }
+    }
+    return notes.length > 0 ? notes.join(' · ') : undefined;
+  };
 
   const clearAllFilters = () => {
     setSearch('');
@@ -325,7 +414,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   const handleClearSearch = () => {
     setSearch('');
-    if (!selectedCategory && previousCategory) {
+    if (!selectedCategory && previousCategory && visibleIdSet.has(previousCategory)) {
       onSelectCategory(previousCategory);
     }
   };
@@ -350,23 +439,61 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   };
 
   const showQuickDogTypeBar =
-    selectedCategory === 'accesorios-perros' && facetOptions.types.length > 0;
+    selectedCategory === 'accesorios-perros' &&
+    !isSelectedCategoryHidden &&
+    facetOptions.types.length > 0;
+
+  const showBitSubToggle = isBitCategory && hasFrenosCharros && hasFrenosDeportivos;
+
+  // Ensure dropdown value is always a valid visible option (never blank/broken!)
+  const selectCategoryValue = useMemo(() => {
+    if (!selectedCategory || isSelectedCategoryHidden) return '';
+    if (isFrenosCombined) return 'frenos';
+    return selectedCategory;
+  }, [selectedCategory, isSelectedCategoryHidden, isFrenosCombined]);
+
+  const formatCategoryOptionLabel = (cat: Category) => {
+    if (cat.id === 'accesorios-perros' && isCompactMobile) {
+      return t.dogsShortTitle;
+    }
+    return lang === 'en' ? cat.nameEn : cat.nameEs;
+  };
+
+  // Heading supports clean wrapping + compact "Para perros" on narrow mobile
+  const renderCatalogHeading = () => {
+    if (isSelectedCategoryHidden) {
+      return t.catalogTitle;
+    }
+    if (isFrenosCombined) {
+      return t.allBitsLabel;
+    }
+    if (activeCategory?.id === 'accesorios-perros') {
+      return (
+        <>
+          <span className="sm:hidden">{t.dogsShortTitle}</span>
+          <span className="hidden sm:inline">
+            {lang === 'en' ? activeCategory.nameEn : activeCategory.nameEs}
+          </span>
+        </>
+      );
+    }
+    if (activeCategory) {
+      return lang === 'en' ? activeCategory.nameEn : activeCategory.nameEs;
+    }
+    return t.catalogTitle;
+  };
 
   return (
     <>
       <div className="min-h-[70vh] bg-white animate-fade-up">
-        {/* Compact Light Merchandise-First Header (matches Proposed Catalog Mockup!) */}
+        {/* Compact Light Merchandise-First Header */}
         <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-5 pb-3 sm:pt-8 sm:pb-5 space-y-3.5">
-          {/* Row 1: Serif Title left | Count right */}
+          {/* Row 1: Serif Title left (clean wrap, never clips) | Count right */}
           <div className="flex items-baseline justify-between gap-3">
-            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-neutral-950 truncate">
-              {activeCategory
-                ? lang === 'en'
-                  ? activeCategory.nameEn
-                  : activeCategory.nameEs
-                : t.catalogTitle}
+            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-neutral-950 leading-tight">
+              {renderCatalogHeading()}
             </h1>
-            <p className="text-xs sm:text-sm font-medium text-neutral-500 shrink-0">
+            <p className="text-xs sm:text-sm font-medium text-neutral-500 shrink-0 whitespace-nowrap">
               {t.showingProducts(totalShown)}
             </p>
           </div>
@@ -395,18 +522,21 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             )}
           </div>
 
-          {/* Row 3: 2-Column Controls — Categoría (first!) | Filtros y orden ▾ */}
+          {/* Row 3: 2-Column Controls — Categoría | Filtros (compact on mobile, "Filtros y orden" on sm+) */}
           <div className="grid grid-cols-2 gap-2.5">
             <select
               aria-label={lang === 'es' ? 'Categoría' : 'Category'}
-              value={selectedCategory || ''}
+              value={selectCategoryValue}
               onChange={(e) => handleCategorySwitch(e.target.value || undefined)}
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-semibold bg-white border border-neutral-300 text-neutral-900 focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
+              className="w-full px-3 sm:px-3.5 py-2.5 text-xs sm:text-sm font-semibold bg-white border border-neutral-300 text-neutral-900 focus:outline-none focus:border-neutral-950 cursor-pointer"
             >
               <option value="">{lang === 'es' ? 'Categoría' : 'Category'}</option>
+              {hasFrenosCharros && hasFrenosDeportivos && (
+                <option value="frenos">{t.allBitsOptionLabel}</option>
+              )}
               {visibleCategories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
-                  {lang === 'en' ? cat.nameEn : cat.nameEs}
+                  {formatCategoryOptionLabel(cat)}
                 </option>
               ))}
             </select>
@@ -414,15 +544,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             <button
               type="button"
               onClick={() => setFilterDrawerOpen(true)}
-              className="px-3.5 py-2.5 bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-900 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              className="px-3 sm:px-3.5 py-2.5 bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-900 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
             >
-              <span className="inline-flex items-center gap-1.5 truncate">
+              <span className="inline-flex items-center gap-1.5 min-w-0">
                 <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-600 shrink-0 hidden sm:inline" />
-                <span className="truncate">
-                  {lang === 'es' ? 'Filtros y orden' : 'Filters & sort'}
-                </span>
+                <span className="sm:hidden">{t.filtersShort}</span>
+                <span className="hidden sm:inline">{t.filtersAndSort}</span>
                 {drawerFilterCount > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-extrabold rounded-full bg-neutral-950 text-white">
+                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-extrabold rounded-full bg-neutral-950 text-white shrink-0">
                     {drawerFilterCount}
                   </span>
                 )}
@@ -431,77 +560,129 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </button>
           </div>
 
-          {/* Quick-filter pills when browsing Dog Accessories (Collar / Leash / Pechera + XL/Sizes) */}
-          {showQuickDogTypeBar && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setSelectedType('')}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                  selectedType === ''
-                    ? 'bg-neutral-950 text-white'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                }`}
-              >
-                {lang === 'es' ? 'Todos' : 'All'}
-              </button>
-              {facetOptions.types.map((typeLabel) => (
-                <button
-                  key={typeLabel}
-                  type="button"
-                  onClick={() => setSelectedType(selectedType === typeLabel ? '' : typeLabel)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                    selectedType === typeLabel
-                      ? 'bg-neutral-950 text-white'
-                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                  }`}
-                >
-                  {translateVariantValue(typeLabel, lang)}
-                </button>
-              ))}
-              {facetOptions.sizes.map((sz) => {
-                const shortLabel = sz.match(/\(([^)]+)\)/)?.[1] || sz;
-                const displaySz =
-                  lang === 'en' ? translateVariantValue(shortLabel, 'en') : shortLabel;
-                const active = selectedSize !== '' && variantLabelMatches(sz, selectedSize);
+          {/* Frenos Combined Toggle: Todos | Charros | Deportivos */}
+          {showBitSubToggle && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5" role="group" aria-label={t.allBitsLabel}>
+              {(
+                [
+                  ['frenos', t.bitsAllChip],
+                  ['frenos-charros', t.bitsCharrosChip],
+                  ['frenos-deportivos', t.bitsDeportivosChip],
+                ] as const
+              ).map(([catKey, label]) => {
+                const active = selectedCategory === catKey;
                 return (
                   <button
-                    key={sz}
+                    key={catKey}
                     type="button"
-                    onClick={() => setSelectedSize(active ? '' : sz)}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                    aria-pressed={active}
+                    onClick={() => handleCategorySwitch(catKey)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
                       active
-                        ? 'bg-neutral-950 text-white border-neutral-950'
-                        : 'bg-white border-neutral-200 text-neutral-700 hover:border-neutral-950'
+                        ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]'
+                        : 'bg-white text-neutral-800 border-neutral-300 hover:border-neutral-950'
                     }`}
                   >
-                    {displaySz}
+                    {label}
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* Active removable filter chips */}
-          {(selectedType ||
-            selectedSize ||
+          {/* Dog Accessories 2-Row Quick Filters: Row 1 = Types, Row 2 = Scoped Sizes */}
+          {showQuickDogTypeBar && (
+            <div className="space-y-2 pt-1">
+              {/* Row 1: Type pills */}
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t.typeLabel}>
+                <button
+                  type="button"
+                  aria-pressed={selectedType === ''}
+                  onClick={() => handleSelectType('')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                    selectedType === ''
+                      ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]'
+                      : 'bg-white text-neutral-800 border-neutral-300 hover:border-neutral-950'
+                  }`}
+                >
+                  {lang === 'es' ? 'Todos' : 'All'}
+                </button>
+                {facetOptions.types.map((typeLabel) => {
+                  const active = selectedType !== '' && variantLabelMatches(typeLabel, selectedType);
+                  const displayType =
+                    isCompactMobile && lang === 'es' && typeLabel === 'Correa / Leash'
+                      ? 'Correa'
+                      : translateVariantValue(typeLabel, lang);
+                  return (
+                    <button
+                      key={typeLabel}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleSelectType(typeLabel)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]'
+                          : 'bg-white text-neutral-800 border-neutral-300 hover:border-neutral-950'
+                      }`}
+                    >
+                      {displayType}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Row 2: Dynamically scoped Size/Length pills underneath */}
+              {facetOptions.sizes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={sizeLabel}>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 mr-1">
+                    {sizeLabel}:
+                  </span>
+                  {facetOptions.sizes.map((sz) => {
+                    const shortLabel = sz.match(/\(([^)]+)\)/)?.[1] || sz;
+                    const displaySz =
+                      lang === 'en' ? translateVariantValue(shortLabel, 'en') : shortLabel;
+                    const active = selectedSize !== '' && variantLabelMatches(sz, selectedSize);
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSelectedSize(active ? '' : sz)}
+                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0a0a0a] text-white border-[#0a0a0a] ring-2 ring-neutral-950/15'
+                            : 'bg-neutral-50 border-neutral-300 text-neutral-800 hover:border-neutral-950'
+                        }`}
+                      >
+                        {active && <Check className="w-3 h-3 shrink-0" />}
+                        <span>{displaySz}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Active removable filter chips (avoid duplicating type/size chips already shown in the dog quick-filter rows) */}
+          {((!showQuickDogTypeBar && (selectedType || selectedSize)) ||
             selectedColor ||
             selectedMaterial ||
             priceBand !== 'all' ||
             availableOnly ||
             sortBy !== 'newest') && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              {selectedType && (
+              {!showQuickDogTypeBar && selectedType && (
                 <button
                   type="button"
-                  onClick={() => setSelectedType('')}
+                  onClick={() => handleSelectType('')}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>{translateVariantValue(selectedType, lang)}</span>
                   <X className="w-3 h-3" />
                 </button>
               )}
-              {selectedSize && (
+              {!showQuickDogTypeBar && selectedSize && (
                 <button
                   type="button"
                   onClick={() => setSelectedSize('')}
@@ -568,7 +749,26 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
         {/* Product Grid */}
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-2 pb-12 sm:pt-4 sm:pb-16">
-          {primaryProducts.length > 0 ? (
+          {isSelectedCategoryHidden ? (
+            <div className="py-16 text-center border border-dashed border-neutral-300 bg-neutral-50 px-4 space-y-3">
+              <p className="text-base font-bold text-neutral-900">{t.categoryHiddenTitle}</p>
+              <p className="text-xs sm:text-sm text-neutral-600">{t.categoryHiddenDesc}</p>
+              <button
+                type="button"
+                onClick={() => onSelectCategory(undefined)}
+                className="mt-2 px-5 py-2.5 bg-neutral-950 text-white text-xs font-bold uppercase tracking-wider hover:bg-neutral-800 transition-colors cursor-pointer"
+              >
+                {lang === 'es' ? 'Ver todo el catálogo' : 'Browse full catalog'}
+              </button>
+            </div>
+          ) : products.length === 0 ? (
+            <div className="py-16 text-center border border-dashed border-neutral-300 bg-neutral-50 px-4 space-y-2">
+              <p className="text-base font-bold text-neutral-900">{t.emptyCatalogTitle}</p>
+              <p className="text-xs sm:text-sm text-neutral-600 max-w-md mx-auto">
+                {t.emptyCatalogDesc}
+              </p>
+            </div>
+          ) : primaryProducts.length > 0 ? (
             <>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
                 {primaryProducts.map((product) => (
@@ -577,6 +777,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     product={product}
                     categories={categories}
                     lang={lang}
+                    soldOutVariantNotice={getSoldOutVariantNotice(product)}
                     onSelect={(slug) =>
                       onSelectProduct(slug, {
                         size: selectedSize || undefined,
@@ -601,6 +802,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         product={product}
                         categories={categories}
                         lang={lang}
+                        soldOutVariantNotice={getSoldOutVariantNotice(product)}
                         onSelect={(slug) =>
                           onSelectProduct(slug, {
                             size: selectedSize || undefined,
@@ -680,7 +882,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         >
           <div className="px-5 h-16 border-b border-neutral-200 flex items-center justify-between shrink-0">
             <h2 className="text-sm font-extrabold uppercase tracking-[0.12em]">
-              {lang === 'es' ? 'Filtros y orden' : 'Filters & sort'}
+              {t.filtersAndSort}
             </h2>
             <button
               type="button"
@@ -699,11 +901,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 {lang === 'es' ? '1. Categoría' : '1. Category'}
               </label>
               <select
-                value={selectedCategory || ''}
+                value={selectCategoryValue}
                 onChange={(e) => handleCategorySwitch(e.target.value || undefined)}
                 className="w-full p-2.5 text-sm font-semibold bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950"
               >
                 <option value="">{t.allCategories}</option>
+                {hasFrenosCharros && hasFrenosDeportivos && (
+                  <option value="frenos">{t.allBitsOptionLabel}</option>
+                )}
                 {visibleCategories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {lang === 'en' ? cat.nameEn : cat.nameEs}
@@ -732,32 +937,35 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </label>
             </div>
 
-            {/* 3. CATEGORY-RELEVANT VARIATION FILTERS ONLY */}
-            {selectedCategory && facetOptions.types.length > 0 && (
+            {/* 3. CATEGORY-RELEVANT & SUB-TYPE-SCOPED VARIATION FILTERS ONLY */}
+            {selectedCategory && !isSelectedCategoryHidden && facetOptions.types.length > 0 && (
               <div className="pt-2 border-t border-neutral-200">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
                   {t.typeLabel}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
-                  {facetOptions.types.map((typeVal) => (
-                    <button
-                      key={typeVal}
-                      type="button"
-                      onClick={() => setSelectedType(selectedType === typeVal ? '' : typeVal)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                        selectedType === typeVal
-                          ? 'bg-neutral-950 text-white border-neutral-950'
-                          : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
-                      }`}
-                    >
-                      {translateVariantValue(typeVal, lang)}
-                    </button>
-                  ))}
+                  {facetOptions.types.map((typeVal) => {
+                    const active = selectedType !== '' && variantLabelMatches(typeVal, selectedType);
+                    return (
+                      <button
+                        key={typeVal}
+                        type="button"
+                        onClick={() => handleSelectType(typeVal)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-neutral-950 text-white border-neutral-950'
+                            : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
+                        }`}
+                      >
+                        {translateVariantValue(typeVal, lang)}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {selectedCategory && facetOptions.sizes.length > 0 && (
+            {selectedCategory && !isSelectedCategoryHidden && facetOptions.sizes.length > 0 && (
               <div className="pt-2 border-t border-neutral-200">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
                   {sizeLabel}
@@ -784,7 +992,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </div>
             )}
 
-            {selectedCategory && facetOptions.colors.length > 0 && (
+            {selectedCategory && !isSelectedCategoryHidden && facetOptions.colors.length > 0 && (
               <div className="pt-2 border-t border-neutral-200">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
                   {colorLabel}
@@ -811,7 +1019,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </div>
             )}
 
-            {selectedCategory && facetOptions.materials.length > 0 && (
+            {selectedCategory && !isSelectedCategoryHidden && facetOptions.materials.length > 0 && (
               <div className="pt-2 border-t border-neutral-200">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
                   {t.materialLabel}

@@ -8,6 +8,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   Cloud,
   Copy,
   CopyPlus,
@@ -18,6 +19,7 @@ import {
   HardDrive,
   Image as ImageIcon,
   LogOut,
+  MoreHorizontal,
   Package,
   Plus,
   QrCode,
@@ -87,6 +89,8 @@ function createEmptyProduct(defaultCategoryId: CategoryId): Product {
     sku: `ECS-${shortNum}`,
     categoryId: defaultCategoryId,
     subCategory: '',
+    subtitleEs: '',
+    subtitleEn: '',
     nameEs: '',
     nameEn: '',
     descriptionEs: '',
@@ -100,13 +104,14 @@ function createEmptyProduct(defaultCategoryId: CategoryId): Product {
     images: [],
     specs: [
       { labelEs: 'Material', labelEn: 'Material', valueEs: '', valueEn: '' },
-      { labelEs: 'Color', labelEn: 'Color', valueEs: '', valueEn: '' },
+      { labelEs: 'Acabado / Color', labelEn: 'Finish / Color', valueEs: '', valueEn: '' },
       { labelEs: 'Medida / Talla', labelEn: 'Size', valueEs: 'Adulto', valueEn: 'Adult' },
     ],
     variations: {
       itemType: '',
       material: '',
       width: '',
+      picturedFinish: '',
       sizes: [],
       colors: [],
     },
@@ -135,10 +140,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCat, setFilterCat] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [toast, setToast] = useState<string>('');
 
   // Product Form Modal state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [showSpecsEditor, setShowSpecsEditor] = useState(false);
   const [showEnglishFields, setShowEnglishFields] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
@@ -188,6 +195,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
   }, []);
 
+  // Close open card popover menu on outside click or Escape
+  useEffect(() => {
+    if (!openMenuId) return;
+    const closeMenu = () => setOpenMenuId(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    window.addEventListener('click', closeMenu);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', closeMenu);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openMenuId]);
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 2800);
@@ -227,6 +249,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const handleDuplicateProduct = async (product: Product) => {
+    setOpenMenuId(null);
     const now = new Date().toISOString();
     const suffix = Math.floor(100 + Math.random() * 900);
     const baseSku = product.sku.replace(/-\d{3}$/, '');
@@ -256,6 +279,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const handleDeleteProduct = async (product: Product) => {
+    setOpenMenuId(null);
     if (!window.confirm(`¿Eliminar "${product.nameEs}" del catálogo?`)) return;
     await deleteProduct(product.id);
     await onRefreshData();
@@ -263,6 +287,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const handleCopyProductLink = async (product: Product) => {
+    setOpenMenuId(null);
     const url = getProductShareUrl(product, settings);
     try {
       await navigator.clipboard.writeText(url);
@@ -371,6 +396,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             itemType: editingProduct.variations.itemType?.trim() || undefined,
             material: editingProduct.variations.material?.trim() || undefined,
             width: editingProduct.variations.width?.trim() || undefined,
+            picturedFinish: editingProduct.variations.picturedFinish?.trim() || undefined,
             sizes: editingProduct.variations.sizes || [],
             colors: editingProduct.variations.colors || [],
           }
@@ -379,6 +405,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const toSave: Product = {
         ...editingProduct,
         slug: generatedSlug,
+        subtitleEs: editingProduct.subtitleEs?.trim() || undefined,
+        subtitleEn: editingProduct.subtitleEn?.trim() || undefined,
         subCategory: cleanVariations?.itemType || editingProduct.subCategory,
         priceUsd: editingProduct.priceMode === 'quote' ? null : editingProduct.priceUsd,
         specs: cleanSpecs,
@@ -387,7 +415,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await saveProduct(toSave);
       await onRefreshData();
       setEditingProduct(null);
-      showToast('¡Producto guardado y publicado!');
+      showToast('Artículo guardado y publicado');
     } catch (err) {
       alert(err instanceof Error ? err.message : 'No se pudo guardar el producto.');
     } finally {
@@ -400,7 +428,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     e.preventDefault();
     if (!newCatNameEs.trim()) return;
     const baseId = slugify(newCatNameEs.trim()) || `cat-${Date.now()}`;
-    const uniqueId = categories.some((c) => c.id === baseId) ? `${baseId}-${Date.now().toString().slice(-3)}` : baseId;
+    const uniqueId = categories.some((c) => c.id === baseId)
+      ? `${baseId}-${Date.now().toString().slice(-3)}`
+      : baseId;
     const created: Category = {
       id: uniqueId,
       nameEs: newCatNameEs.trim(),
@@ -492,7 +522,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       });
       setNewGalleryCaption('');
       await onRefreshData();
-      showToast('Foto agregada a la galería de caballos');
+      showToast('Foto agregada a la galería');
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Error al subir foto');
     } finally {
@@ -545,14 +575,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handlePrepareProduction = async () => {
     const confirmed = window.confirm(
-      '¿Limpiar TODOS los productos de ejemplo y las reseñas de demostración para dejar el sitio listo para inventario real?\n\nTu logotipo, teléfono, fotos de portada y categorías se conservarán intactos.'
+      '¿Limpiar TODOS los productos y reseñas de ejemplo para dejar el catálogo listo para inventario real?\n\nTu logotipo, teléfono, fotos de portada y categorías se conservarán intactos.'
     );
     if (!confirmed) return;
     setClearingProduction(true);
     try {
       await prepareForProduction(settings);
       await onRefreshData();
-      showToast('Listo para producción: datos de ejemplo eliminados');
+      showToast('Catálogo limpio y listo para inventario real');
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Error al limpiar datos');
     } finally {
@@ -579,7 +609,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               Panel de Administrador
             </h1>
             <p className="mt-1 text-xs text-neutral-500">
-              Sube fotos desde tu celular, cambia precios y marca artículos como vendidos.
+              Administra tus productos, precios, fotos y códigos QR desde el celular.
             </p>
           </div>
 
@@ -594,7 +624,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   required
                   value={authEmail}
                   onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="tio@elcompasalo.com"
+                  placeholder="admin@elcompasalo.com"
                   className="w-full p-3 text-sm border border-neutral-300 focus:outline-none focus:border-neutral-950"
                 />
               </div>
@@ -617,8 +647,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             {!isCloudConfigured && (
               <div className="p-3 bg-neutral-100 border border-neutral-200 text-[11px] text-neutral-700 leading-relaxed">
                 <strong>Modo Prueba Local activo:</strong> Usa el PIN <strong>2026</strong> para
-                probar todo el panel ahora mismo. Cuando conectes Supabase gratis ($0/mes), aquí
-                pedirá tu correo y contraseña seguros.
+                probar el panel. Al conectar Supabase ($0/mes), iniciará sesión con tu correo y
+                contraseña.
               </div>
             )}
 
@@ -650,7 +680,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   }
 
-  // ---------- Filtered inventory for admin (Quick search + category + status) ----------
+  // ---------- Filtered inventory for admin ----------
   const qNorm = searchQuery
     .trim()
     .toLowerCase()
@@ -675,11 +705,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       case 'sold':
         return 'bg-red-50 text-red-800 border-red-300';
       case 'last_one':
-        return 'bg-neutral-950 text-white border-neutral-950';
+        return 'bg-[#0a0a0a] text-white border-[#0a0a0a]';
       case 'custom_order':
         return 'bg-amber-50 text-amber-900 border-amber-300';
       default:
-        return 'bg-emerald-50 text-emerald-900 border-emerald-300';
+        return 'bg-emerald-50/70 text-emerald-900 border-emerald-300';
     }
   };
 
@@ -687,7 +717,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     <div className="min-h-screen bg-neutral-100 text-neutral-950 pb-16">
       {/* Admin Top Bar */}
       <header className="sticky top-0 z-30 bg-[#0a0a0a] text-white border-b border-white/10">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+        <div className="max-w-5xl mx-auto px-4 h-15 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -698,8 +728,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <p className="text-xs font-extrabold uppercase tracking-[0.15em] truncate">
-                Admin • El Compa Salo
+              <p className="text-xs font-extrabold uppercase tracking-[0.14em] truncate">
+                Admin · El Compa Salo
               </p>
               <p className="text-[10px] text-neutral-400 flex items-center gap-1">
                 {isCloudConfigured ? (
@@ -727,7 +757,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </button>
         </div>
 
-        {/* Mobile-friendly 5-Tab Bar */}
+        {/* 5-Tab Bar */}
         <div className="max-w-5xl mx-auto px-1 grid grid-cols-5 border-t border-white/10 text-[10px] sm:text-[11px] font-bold">
           {(
             [
@@ -764,80 +794,82 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       )}
 
       {/* Main Admin Content */}
-      <main className="max-w-5xl mx-auto px-4 py-6">
-        {/* ==================== TAB 1: PRODUCTOS ==================== */}
+      <main className="max-w-5xl mx-auto px-4 py-5">
+        {/* ==================== TAB 1: PRODUCTOS (MATCHES PROPOSED ADMIN MOCKUP) ==================== */}
         {tab === 'productos' && (
-          <div className="space-y-4">
-            {/* Big Add Button */}
+          <div className="space-y-3.5">
+            {/* + AGREGAR PRODUCTO */}
             <button
               type="button"
               onClick={() => {
                 setShowEnglishFields(false);
+                setShowSpecsEditor(false);
                 setNewSizeInput('');
                 setNewColorInput('');
                 setEditingProduct(createEmptyProduct(sortedCategories[0]?.id || 'monturas'));
               }}
-              className="w-full py-4 px-5 bg-neutral-950 text-white hover:bg-neutral-800 flex items-center justify-center gap-2 text-sm font-extrabold uppercase tracking-[0.14em] shadow-sm cursor-pointer transition-colors"
+              className="w-full py-3.5 px-5 bg-[#0a0a0a] text-white hover:bg-neutral-800 flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold uppercase tracking-[0.14em] cursor-pointer transition-colors"
             >
-              <Plus className="w-5 h-5" />
-              <span>Agregar Producto Nuevo</span>
+              <Plus className="w-4.5 h-4.5" />
+              <span>AGREGAR PRODUCTO</span>
             </button>
 
-            {/* Quick Search by Name or SKU + Category & Status Filters */}
-            <div className="space-y-2.5">
-              <div className="relative">
-                <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por nombre o código SKU (ej. Montura, ECS-M001)..."
-                  className="w-full pl-10 pr-9 py-3 text-sm bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Limpiar búsqueda"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-950 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <select
-                  value={filterCat}
-                  onChange={(e) => setFilterCat(e.target.value)}
-                  className="p-2.5 text-sm bg-white border border-neutral-300 font-medium focus:outline-none focus:border-neutral-950"
+            {/* Full-width Search input */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar por nombre o código"
+                className="w-full pl-10 pr-9 py-2.5 text-sm bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-950 cursor-pointer"
                 >
-                  <option value="all">Todas las categorías ({products.length})</option>
-                  {sortedCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nameEs} ({products.filter((p) => p.categoryId === c.id).length})
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="p-2.5 text-sm bg-white border border-neutral-300 font-medium focus:outline-none focus:border-neutral-950"
-                >
-                  <option value="all">Todos los estados ({visibleProducts.length})</option>
-                  <option value="active">Solo disponibles</option>
-                  <option value="sold">Solo vendidos</option>
-                </select>
-              </div>
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
 
-            {/* Inventory List */}
+            {/* Side-by-side Categoría + Estado dropdowns (single clean native arrow, zero duplicate icon) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <select
+                aria-label="Filtrar por categoría"
+                value={filterCat}
+                onChange={(e) => setFilterCat(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs sm:text-sm font-semibold bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
+              >
+                <option value="all">Categoría</option>
+                {sortedCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nameEs} ({products.filter((p) => p.categoryId === c.id).length})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filtrar por estado"
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs sm:text-sm font-semibold bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
+              >
+                <option value="all">Estado</option>
+                <option value="active">Disponibles</option>
+                <option value="sold">Vendidos</option>
+              </select>
+            </div>
+
+            {/* Clean Inventory Cards (Full SKU + Full Title + Bottom Status/Editar/••• row) */}
             {visibleProducts.length === 0 ? (
               <div className="bg-white border border-dashed border-neutral-300 p-10 text-center space-y-2">
                 <p className="text-sm font-bold text-neutral-700">
                   {products.length === 0
-                    ? 'Tu catálogo está limpio y listo para recibir tus productos reales.'
+                    ? 'El catálogo está limpio y listo para agregar artículos.'
                     : 'No se encontraron artículos con esa búsqueda.'}
                 </p>
                 {searchQuery && (
@@ -859,43 +891,44 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {visibleProducts.map((p) => {
                   const cat = catMap[p.categoryId];
                   const isSold = p.status === 'sold';
+                  const menuOpen = openMenuId === p.id;
+
                   return (
                     <div
                       key={p.id}
                       className={`bg-white border p-3.5 sm:p-4 space-y-3 ${
-                        isSold ? 'border-red-200 bg-red-50/20' : 'border-neutral-200'
+                        isSold ? 'border-red-200 bg-red-50/15' : 'border-neutral-200'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <img
-                            src={p.images[0] || cat?.coverImage || '/images/montura-charra.jpg'}
-                            alt={p.nameEs}
-                            className={`w-16 h-16 sm:w-18 sm:h-18 object-contain bg-white border border-neutral-200 p-1 shrink-0 ${
-                              isSold ? 'grayscale opacity-50' : ''
-                            }`}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 truncate">
-                              {cat?.nameEs || p.categoryId} • <span className="font-mono">{p.sku}</span>
-                            </p>
-                            <h3 className="mt-0.5 text-sm font-bold text-neutral-950 line-clamp-2">
-                              {p.nameEs}
-                            </h3>
-                            <p className="text-sm font-black text-neutral-900 mt-0.5">
-                              {formatPrice(p, 'es')}
-                            </p>
-                          </div>
+                      {/* Top row: Thumbnail left + Full unreadable-free SKU, Title, Price */}
+                      <div className="flex items-start gap-3.5">
+                        <img
+                          src={p.images[0] || cat?.coverImage || '/images/montura-charra.jpg'}
+                          alt={p.nameEs}
+                          className={`w-16 h-16 sm:w-20 sm:h-20 object-contain bg-white border border-neutral-100 p-1 shrink-0 ${
+                            isSold ? 'grayscale opacity-50' : ''
+                          }`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-mono text-neutral-500">{p.sku}</p>
+                          <h3 className="mt-0.5 text-[15px] font-bold text-neutral-950 leading-snug">
+                            {p.nameEs}
+                          </h3>
+                          <p className="mt-1 text-sm font-extrabold text-neutral-950">
+                            {formatPrice(p, 'es')}
+                          </p>
                         </div>
+                      </div>
 
-                        {/* Quick Inline Status Dropdown (no need to open edit form!) */}
+                      {/* Bottom row: Generous Status Select + Editar + ••• Secondary Menu */}
+                      <div className="grid grid-cols-[1fr_1fr_auto] gap-2 pt-2.5 border-t border-neutral-100 items-stretch">
                         <select
                           aria-label={`Estado de ${p.nameEs}`}
                           value={p.status}
                           onChange={(e) =>
                             handleInlineStatusChange(p, e.target.value as ProductStatus)
                           }
-                          className={`px-2.5 py-1.5 text-[11px] font-extrabold uppercase tracking-wider border cursor-pointer shrink-0 ${statusSelectStyle(
+                          className={`w-full h-full px-3 py-2.5 text-xs font-bold border cursor-pointer ${statusSelectStyle(
                             p.status
                           )}`}
                         >
@@ -912,14 +945,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             Vendido
                           </option>
                         </select>
-                      </div>
 
-                      {/* Fast 1-Tap Action Row */}
-                      <div className="grid grid-cols-4 sm:flex items-center gap-2 pt-2 border-t border-neutral-100">
                         <button
                           type="button"
                           onClick={() => {
                             setShowEnglishFields(Boolean(p.nameEn || p.descriptionEn));
+                            setShowSpecsEditor(false);
                             setNewSizeInput('');
                             setNewColorInput('');
                             setEditingProduct({
@@ -930,50 +961,69 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 itemType: p.variations?.itemType || p.subCategory || '',
                                 material: p.variations?.material || '',
                                 width: p.variations?.width || '',
+                                picturedFinish: p.variations?.picturedFinish || '',
                                 sizes: (p.variations?.sizes || []).map((s) => ({ ...s })),
                                 colors: (p.variations?.colors || []).map((c) => ({ ...c })),
                               },
                             });
                           }}
-                          className="py-2 px-3 text-xs font-bold bg-neutral-950 text-white hover:bg-neutral-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="py-2.5 px-3 text-xs font-bold bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-950 inline-flex items-center justify-center cursor-pointer transition-colors"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Editar</span>
+                          Editar
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicateProduct(p)}
-                          className="py-2 px-3 text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-900 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                          title="Duplicar artículo con nuevo SKU"
-                        >
-                          <CopyPlus className="w-3.5 h-3.5" />
-                          <span>Duplicar</span>
-                        </button>
+                        {/* ••• Secondary Actions Menu (Duplicar, Copiar link FB, Eliminar) */}
+                        <div className="relative">
+                          <button
+                            type="button"
+                            aria-label={`Más acciones para ${p.nameEs}`}
+                            aria-expanded={menuOpen}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuId(menuOpen ? null : p.id);
+                            }}
+                            className="h-full px-3 bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-700 inline-flex items-center justify-center cursor-pointer transition-colors"
+                          >
+                            <MoreHorizontal className="w-4 h-4" />
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleCopyProductLink(p)}
-                          className="py-2 px-3 text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-900 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                          title="Copiar enlace directo para Facebook"
-                        >
-                          {copiedId === p.id ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-700" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
+                          {menuOpen && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute right-0 bottom-full mb-1.5 w-48 bg-white border border-neutral-200 shadow-xl z-20 py-1 text-left animate-modal-in"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleDuplicateProduct(p)}
+                                className="w-full px-3.5 py-2.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
+                              >
+                                <CopyPlus className="w-3.5 h-3.5 text-neutral-600" />
+                                <span>Duplicar</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyProductLink(p)}
+                                className="w-full px-3.5 py-2.5 text-xs font-semibold text-neutral-900 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
+                              >
+                                {copiedId === p.id ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5 text-neutral-600" />
+                                )}
+                                <span>Copiar link FB</span>
+                              </button>
+                              <div className="my-1 border-t border-neutral-100" />
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteProduct(p)}
+                                className="w-full px-3.5 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Eliminar</span>
+                              </button>
+                            </div>
                           )}
-                          <span>Link FB</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProduct(p)}
-                          className="py-2 px-3 text-xs font-bold border border-neutral-300 text-neutral-500 hover:text-red-600 hover:border-red-300 inline-flex items-center justify-center gap-1 cursor-pointer sm:ml-auto"
-                          title="Eliminar"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Borrar</span>
-                        </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -985,19 +1035,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
         {/* ==================== TAB 2: GESTOR DE CATEGORÍAS DINÁMICAS ==================== */}
         {tab === 'categorias' && (
-          <div className="space-y-6">
-            {/* Add Category Form */}
+          <div className="space-y-5">
             <form
               onSubmit={handleAddCategory}
-              className="bg-white border border-neutral-200 p-5 sm:p-6 space-y-4"
+              className="bg-white border border-neutral-200 p-5 space-y-4"
             >
               <div>
-                <h2 className="text-base font-extrabold uppercase tracking-wider">
-                  Agregar Nueva Categoría
+                <h2 className="text-sm font-extrabold uppercase tracking-wider">
+                  Agregar nueva categoría
                 </h2>
                 <p className="text-xs text-neutral-600 mt-0.5">
-                  Crea, renombra, reordena u oculta categorías sin tocar código. Los cambios se
-                  reflejan al instante en el menú, inicio y catálogo.
+                  Crea, renombra, reordena u oculta categorías. Los cambios se reflejan al instante
+                  en el menú y catálogo.
                 </p>
               </div>
 
@@ -1032,11 +1081,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 className="px-6 py-2.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Crear Categoría</span>
+                <span>Crear categoría</span>
               </button>
             </form>
 
-            {/* Reorder / Rename / Hide Categories List */}
             <div className="bg-white border border-neutral-200 divide-y divide-neutral-200">
               {sortedCategories.map((cat, idx) => {
                 const count = products.filter((p) => p.categoryId === cat.id).length;
@@ -1167,24 +1215,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <QrStudio products={products} categories={sortedCategories} settings={settings} />
         )}
 
-        {/* ==================== TAB 4: PORTADA, GALERÍA DE CABALLOS & RESEÑAS ==================== */}
+        {/* ==================== TAB 4: PORTADA, GALERÍA & RESEÑAS ==================== */}
         {tab === 'contenido' && (
-          <div className="space-y-8">
+          <div className="space-y-6">
             {/* Hero Slideshow Manager */}
-            <section className="bg-white border border-neutral-200 p-5 sm:p-6 space-y-4">
+            <section className="bg-white border border-neutral-200 p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-extrabold uppercase tracking-wider">
+                  <h2 className="text-sm font-extrabold uppercase tracking-wider">
                     Fotos de Portada Principal ({settings.heroImages?.length || 0})
                   </h2>
                   <p className="text-xs text-neutral-600 mt-0.5">
-                    Estas imágenes cambian automáticamente cada 12 segundos con animación suave en
-                    el inicio. Sube aquí las fotos que elija tu tío (recomendado formato horizontal).
+                    Elige las fotos de portada. Cambian automáticamente cada 12 segundos en la
+                    pantalla principal (recomendado formato horizontal).
                   </p>
                 </div>
                 <label className="px-4 py-2.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:bg-neutral-800 cursor-pointer shrink-0">
                   <Camera className="w-4 h-4" />
-                  <span>{uploadingHero ? 'Subiendo...' : 'Agregar Foto'}</span>
+                  <span>{uploadingHero ? 'Subiendo...' : 'Agregar foto'}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1224,8 +1272,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </section>
 
             {/* Horse Gallery Manager */}
-            <section className="bg-white border border-neutral-200 p-5 sm:p-6 space-y-4">
-              <h2 className="text-base font-extrabold uppercase tracking-wider">
+            <section className="bg-white border border-neutral-200 p-5 space-y-4">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider">
                 Galería de Caballos ({gallery.length})
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
@@ -1243,7 +1291,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
                 <label className="w-full py-2.5 px-4 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 hover:bg-neutral-800 cursor-pointer">
                   <Camera className="w-4 h-4" />
-                  <span>{uploadingGallery ? 'Subiendo...' : 'Subir Foto'}</span>
+                  <span>{uploadingGallery ? 'Subiendo...' : 'Subir foto'}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1281,9 +1329,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </section>
 
             {/* Customer Reviews Manager */}
-            <section className="bg-white border border-neutral-200 p-5 sm:p-6 space-y-5">
-              <h2 className="text-base font-extrabold uppercase tracking-wider">
-                Reseñas de Clientes ({reviews.length})
+            <section className="bg-white border border-neutral-200 p-5 space-y-4">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider">
+                Opiniones de Clientes ({reviews.length})
               </h2>
 
               <form
@@ -1291,7 +1339,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 className="p-4 bg-neutral-50 border border-neutral-200 space-y-3"
               >
                 <p className="text-xs font-extrabold uppercase text-neutral-700">
-                  + Agregar reseña de cliente satisfecho
+                  + Agregar opinión de cliente
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
@@ -1313,7 +1361,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     type="text"
                     value={revProduct}
                     onChange={(e) => setRevProduct(e.target.value)}
-                    placeholder="Artículo comprado (ej. Montura Charra)"
+                    placeholder="Artículo comprado (ej. Montura charra)"
                     className="p-2.5 text-sm bg-white border border-neutral-300"
                   />
                 </div>
@@ -1346,7 +1394,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     type="submit"
                     className="px-5 py-2.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800 cursor-pointer"
                   >
-                    Publicar Reseña
+                    Publicar
                   </button>
                 </div>
               </form>
@@ -1360,7 +1408,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div>
                       <p className="text-sm font-bold">
                         {r.customerName}{' '}
-                        <span className="font-normal text-neutral-500">• {r.location}</span>
+                        <span className="font-normal text-neutral-500">· {r.location}</span>
                       </p>
                       <p className="text-xs text-neutral-500">{r.productBoughtEs}</p>
                       <p className="mt-1 text-sm text-neutral-700">“{r.commentEs}”</p>
@@ -1370,7 +1418,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       onClick={async () => {
                         await deleteReview(r.id);
                         await onRefreshData();
-                        showToast('Reseña eliminada');
+                        showToast('Opinión eliminada');
                       }}
                       className="p-2 text-neutral-400 hover:text-red-600 cursor-pointer"
                     >
@@ -1387,25 +1435,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {tab === 'ajustes' && (
           <div className="space-y-6">
             <form onSubmit={handleSaveSettings} className="space-y-6">
-              <div className="bg-white border border-neutral-200 p-5 sm:p-6 space-y-4">
-                <h2 className="text-base font-extrabold uppercase tracking-wider">
-                  Datos del Negocio, Teléfono y Logo
+              <div className="bg-white border border-neutral-200 p-5 space-y-4">
+                <h2 className="text-sm font-extrabold uppercase tracking-wider">
+                  Datos del negocio, teléfono y logotipo
                 </h2>
 
-                {/* Logo Upload */}
                 <div className="p-4 bg-neutral-50 border border-neutral-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                   <div>
                     <p className="text-xs font-extrabold uppercase tracking-wider">
-                      Logotipo del Sitio
+                      Logotipo principal
                     </p>
                     <p className="text-xs text-neutral-600 mt-0.5">
-                      El caballo Opción D ya está activo por defecto. Aquí puedes cambiarlo si algún
-                      día desean subir otra versión.
+                      El logotipo actual del caballo está activo en el encabezado y en el Estudio
+                      QR. Sube otra imagen aquí si deseas reemplazarlo.
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <label className="px-4 py-2.5 bg-neutral-950 text-white text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-neutral-800">
-                      Subir Logo
+                      Cambiar logo
                       <input
                         type="file"
                         accept="image/*"
@@ -1419,7 +1466,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         onClick={() => setSettingsDraft({ ...settingsDraft, customLogoUrl: '' })}
                         className="px-3 py-2.5 border border-neutral-300 text-xs font-bold hover:bg-neutral-100 cursor-pointer"
                       >
-                        Usar Opción D
+                        Restablecer
                       </button>
                     )}
                   </div>
@@ -1446,9 +1493,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <input
                       type="text"
                       value={settingsDraft.domain}
-                      onChange={(e) =>
-                        setSettingsDraft({ ...settingsDraft, domain: e.target.value })
-                      }
+                      onChange={(e) => setSettingsDraft({ ...settingsDraft, domain: e.target.value })}
                       className="w-full p-2.5 text-sm border border-neutral-300"
                     />
                   </div>
@@ -1480,7 +1525,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-bold uppercase text-neutral-600 mb-1">
-                      Enlace de Facebook (cuando lo crees)
+                      Enlace de Facebook (opcional)
                     </label>
                     <input
                       type="url"
@@ -1542,13 +1587,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   className="w-full sm:w-auto px-7 py-3.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-widest inline-flex items-center justify-center gap-2 hover:bg-neutral-800 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
-                  <span>{savingSettings ? 'Guardando...' : 'Guardar Ajustes'}</span>
+                  <span>{savingSettings ? 'Guardando...' : 'Guardar ajustes'}</span>
                 </button>
               </div>
             </form>
 
-            {/* Prepare for Production (wipe demo products & demo reviews) */}
-            <div className="bg-white border-2 border-red-200 p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            {/* Prepare for Production */}
+            <div className="bg-white border-2 border-red-200 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                 <div>
@@ -1556,9 +1601,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     Preparar para producción (limpiar datos de ejemplo)
                   </p>
                   <p className="text-xs text-neutral-600 mt-1 leading-relaxed max-w-xl">
-                    Elimina todos los productos y reseñas de ejemplo antes del lanzamiento para que
-                    tu tío empiece con el catálogo limpio. Conserva tu logotipo, teléfono, categorías
-                    y fotos de portada.
+                    Elimina todos los productos y reseñas de ejemplo antes de publicar tu inventario
+                    real. Conserva tu logotipo, teléfono, categorías y fotos de portada.
                   </p>
                 </div>
               </div>
@@ -1601,16 +1645,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         )}
       </main>
 
-      {/* ==================== ADD / EDIT PRODUCT MODAL (PHONE OPTIMIZED) ==================== */}
+      {/* ==================== STREAMLINED ADD / EDIT PRODUCT MODAL ==================== */}
       {editingProduct && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center sm:p-4">
           <div className="bg-white w-full max-w-2xl max-h-[94vh] flex flex-col overflow-hidden shadow-2xl">
-            {/* Modal Header */}
             <div className="bg-[#0a0a0a] text-white px-5 py-4 flex items-center justify-between shrink-0">
               <h2 className="text-sm font-extrabold uppercase tracking-wider">
                 {products.some((p) => p.id === editingProduct.id)
-                  ? 'Editar Artículo'
-                  : 'Agregar Artículo Nuevo'}
+                  ? 'Editar artículo'
+                  : 'Agregar producto'}
               </h2>
               <button
                 type="button"
@@ -1621,12 +1664,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </button>
             </div>
 
-            {/* Scrollable Form */}
             <form onSubmit={handleSaveProductForm} className="flex-1 overflow-y-auto p-5 space-y-5">
-              {/* 1. Photo Upload + Reorder + "Hacer principal" */}
+              {/* 1. Photos + Reorder + "Hacer principal" */}
               <div className="space-y-3">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-800">
-                  1. Fotos del Artículo (toca para elegir portada o reordenar)
+                  1. Fotos del artículo
                 </label>
 
                 <label className="w-full py-4 px-4 border-2 border-dashed border-neutral-400 hover:border-neutral-950 bg-neutral-50 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-center transition-colors">
@@ -1634,10 +1676,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <span className="text-xs font-extrabold uppercase tracking-wider text-neutral-900">
                     {uploadingPhoto
                       ? 'Optimizando y subiendo fotos...'
-                      : 'Toca aquí para tomar foto o elegir de tu galería'}
+                      : 'Tomar foto o elegir de tu galería'}
                   </span>
                   <span className="text-[11px] text-neutral-500">
-                    Puedes seleccionar varias fotos a la vez (se comprimen automáticamente).
+                    Puedes elegir varias fotos a la vez (se comprimen automáticamente).
                   </span>
                   <input
                     type="file"
@@ -1655,7 +1697,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <div
                         key={`${img.slice(0, 30)}-${idx}`}
                         className={`relative border bg-white p-2 flex flex-col gap-2 ${
-                          idx === 0 ? 'border-neutral-950 ring-1 ring-neutral-950' : 'border-neutral-300'
+                          idx === 0
+                            ? 'border-neutral-950 ring-1 ring-neutral-950'
+                            : 'border-neutral-300'
                         }`}
                       >
                         <div className="relative aspect-square bg-white overflow-hidden">
@@ -1680,7 +1724,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           </button>
                         </div>
 
-                        {/* Reorder + Set Main controls */}
                         <div className="flex items-center justify-between gap-1">
                           <div className="flex items-center gap-1">
                             <button
@@ -1723,7 +1766,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 )}
               </div>
 
-              {/* Basic Details */}
+              {/* 2. Core Fields (Category, SKU, Name, Subtitle, Price, Status) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold uppercase text-neutral-700 mb-1">
@@ -1762,21 +1805,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase text-neutral-700 mb-1">
-                  Nombre del artículo (Español) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editingProduct.nameEs}
-                  onChange={(e) => setEditingProduct({ ...editingProduct, nameEs: e.target.value })}
-                  placeholder='Ej. Montura Charra Bicolor Cincelada 15"'
-                  className="w-full p-2.5 text-sm border border-neutral-300"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-neutral-700 mb-1">
+                    Nombre del artículo *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editingProduct.nameEs}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, nameEs: e.target.value })
+                    }
+                    placeholder="Ej. 15″ · Montura charra bicolor"
+                    className="w-full p-2.5 text-sm border border-neutral-300"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-neutral-700 mb-1">
+                    Subtítulo corto (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={editingProduct.subtitleEs || ''}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, subtitleEs: e.target.value })
+                    }
+                    placeholder="Ej. Caoba y miel / Grabado plateado"
+                    className="w-full p-2.5 text-sm border border-neutral-300"
+                  />
+                </div>
               </div>
 
-              {/* Combined Pricing Controls */}
               <div className="p-4 bg-neutral-50 border border-neutral-200 space-y-3">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-800">
                   Precio (USD)
@@ -1823,11 +1883,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 )}
               </div>
 
-              {/* Status & Flags */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold uppercase text-neutral-700 mb-1">
-                    Estado del inventario
+                    Estado
                   </label>
                   <select
                     value={editingProduct.status}
@@ -1840,7 +1899,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     className="w-full p-2.5 text-sm border border-neutral-300 bg-white font-semibold"
                   >
                     <option value="available">Disponible</option>
-                    <option value="last_one">Última pieza (única)</option>
+                    <option value="last_one">Última pieza</option>
                     <option value="custom_order">Sobre pedido</option>
                     <option value="sold">Vendido</option>
                   </select>
@@ -1856,7 +1915,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       }
                       className="w-4 h-4 accent-neutral-950"
                     />
-                    <span>Mostrar en Destacados (Inicio)</span>
+                    <span>Mostrar en Destacados</span>
                   </label>
                   <label className="inline-flex items-center gap-2 text-xs font-bold text-neutral-800 cursor-pointer">
                     <input
@@ -1867,24 +1926,81 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       }
                       className="w-4 h-4 accent-neutral-950"
                     />
-                    <span>Disponible también sobre pedido</span>
+                    <span>Disponible sobre pedido</span>
                   </label>
                 </div>
               </div>
 
-              {/* Variations Section (Type, Material, Width, Sizes, Colors with per-variant availability) */}
+              {/* 3. Required Description BEFORE optional variations */}
+              <div>
+                <label className="block text-xs font-bold uppercase text-neutral-700 mb-1">
+                  Descripción detallada *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={editingProduct.descriptionEs}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, descriptionEs: e.target.value })
+                  }
+                  placeholder="Describe el material, medida, detalles y colores disponibles..."
+                  className="w-full p-2.5 text-sm border border-neutral-300"
+                />
+              </div>
+
+              {/* 4. Optional Variations (Sizes, Colors/Finishes, Type, Material, Pictured Finish) */}
               <div className="p-4 bg-neutral-50 border border-neutral-200 space-y-4">
                 <div>
                   <p className="text-xs font-extrabold uppercase tracking-wider text-neutral-900">
-                    Variaciones y Opciones (Opcional — Ideal para Collares, Cinchos y Riendas)
+                    Opciones / Variaciones (Opcional)
                   </p>
                   <p className="text-[11px] text-neutral-500 mt-0.5">
-                    Los clientes podrán elegir talla/color antes de mandarte WhatsApp. Toca un chip
-                    para marcarlo Disponible o Agotado.
+                    Los clientes podrán elegir medida o acabado antes de mandar WhatsApp. Toca un
+                    chip para cambiar entre Disponible y Agotado.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
+                      Material
+                    </label>
+                    <input
+                      type="text"
+                      value={editingProduct.variations?.material || ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          variations: {
+                            ...(editingProduct.variations || {}),
+                            material: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Ej. Piel cincelada / Piel negra mate"
+                      className="w-full p-2 text-xs bg-white border border-neutral-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
+                      Acabado mostrado en la foto
+                    </label>
+                    <input
+                      type="text"
+                      value={editingProduct.variations?.picturedFinish || ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          variations: {
+                            ...(editingProduct.variations || {}),
+                            picturedFinish: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Ej. Negro / Plata"
+                      className="w-full p-2 text-xs bg-white border border-neutral-300"
+                    />
+                  </div>
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
                       Tipo (ej. Collar / Pechera)
@@ -1907,26 +2023,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
-                      Material
-                    </label>
-                    <input
-                      type="text"
-                      value={editingProduct.variations?.material || ''}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          variations: {
-                            ...(editingProduct.variations || {}),
-                            material: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Ej. Piel Cincelada"
-                      className="w-full p-2 text-xs bg-white border border-neutral-300"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-neutral-600 mb-1">
                       Ancho (opcional)
                     </label>
                     <input
@@ -1941,16 +2037,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           },
                         })
                       }
-                      placeholder='Ej. 1.5"'
+                      placeholder="Ej. 1½″"
                       className="w-full p-2 text-xs bg-white border border-neutral-300"
                     />
                   </div>
                 </div>
 
-                {/* Sizes Editor */}
+                {/* Sizes */}
                 <div className="space-y-2">
                   <label className="block text-[11px] font-bold uppercase text-neutral-700">
-                    Tallas / Medidas (toca el nombre para marcar Agotado/Disponible)
+                    Tallas / Medidas
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -1964,7 +2060,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           setNewSizeInput('');
                         }
                       }}
-                      placeholder='Ej. Ch, M, G, XL o 15", 34"'
+                      placeholder="Ej. 15″, 15½″, 16″ o Ch, M, G, XL"
                       className="flex-1 p-2 text-xs bg-white border border-neutral-300"
                     />
                     <button
@@ -1993,7 +2089,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             type="button"
                             onClick={() => toggleVariationAvailability('sizes', idx)}
                             className="cursor-pointer"
-                            title="Cambiar disponibilidad"
                           >
                             {opt.label}
                           </button>
@@ -2010,10 +2105,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
                 </div>
 
-                {/* Colors Editor */}
+                {/* Colors / Finishes */}
                 <div className="space-y-2">
                   <label className="block text-[11px] font-bold uppercase text-neutral-700">
-                    Colores disponibles
+                    Colores / Acabados
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -2027,7 +2122,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           setNewColorInput('');
                         }
                       }}
-                      placeholder="Ej. Negro, Café Oscuro, Turquesa"
+                      placeholder="Ej. Negro / Plata, Café Oscuro"
                       className="flex-1 p-2 text-xs bg-white border border-neutral-300"
                     />
                     <button
@@ -2056,7 +2151,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             type="button"
                             onClick={() => toggleVariationAvailability('colors', idx)}
                             className="cursor-pointer"
-                            title="Cambiar disponibilidad"
                           >
                             {opt.label}
                           </button>
@@ -2074,43 +2168,118 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               </div>
 
-              {/* Description */}
-              <div>
-                <label className="block text-xs font-bold uppercase text-neutral-700 mb-1">
-                  Descripción detallada (Español) *
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={editingProduct.descriptionEs}
-                  onChange={(e) =>
-                    setEditingProduct({ ...editingProduct, descriptionEs: e.target.value })
-                  }
-                  placeholder="Describe el material, detalles, medida, colores disponibles..."
-                  className="w-full p-2.5 text-sm border border-neutral-300"
-                />
+              {/* 5. Optional Technical Specs — COLLAPSED BY DEFAULT */}
+              <div className="border border-neutral-200">
+                <button
+                  type="button"
+                  onClick={() => setShowSpecsEditor((v) => !v)}
+                  aria-expanded={showSpecsEditor}
+                  className="w-full px-4 py-3 flex items-center justify-between text-xs font-extrabold uppercase tracking-wider text-neutral-800 hover:bg-neutral-50 cursor-pointer"
+                >
+                  <span>
+                    Especificaciones técnicas (opcional ·{' '}
+                    {editingProduct.specs.filter((s) => s.labelEs && s.valueEs).length})
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${showSpecsEditor ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                {showSpecsEditor && (
+                  <div className="px-4 pb-4 pt-2 border-t border-neutral-200 space-y-2.5">
+                    {editingProduct.specs.map((spec, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                        <input
+                          type="text"
+                          value={spec.labelEs}
+                          onChange={(e) => {
+                            const next = [...editingProduct.specs];
+                            next[idx] = {
+                              ...next[idx],
+                              labelEs: e.target.value,
+                              labelEn: e.target.value,
+                            };
+                            setEditingProduct({ ...editingProduct, specs: next });
+                          }}
+                          placeholder="Ej. Material"
+                          className="col-span-5 p-2 text-xs border border-neutral-300"
+                        />
+                        <input
+                          type="text"
+                          value={spec.valueEs}
+                          onChange={(e) => {
+                            const next = [...editingProduct.specs];
+                            next[idx] = {
+                              ...next[idx],
+                              valueEs: e.target.value,
+                              valueEn: e.target.value,
+                            };
+                            setEditingProduct({ ...editingProduct, specs: next });
+                          }}
+                          placeholder="Ej. Piel vaqueta"
+                          className="col-span-6 p-2 text-xs border border-neutral-300"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              specs: editingProduct.specs.filter((_, i) => i !== idx),
+                            })
+                          }
+                          className="col-span-1 p-1.5 text-neutral-400 hover:text-red-600 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          specs: [...editingProduct.specs, { ...EMPTY_SPEC }],
+                        })
+                      }
+                      className="text-xs font-bold text-neutral-950 underline cursor-pointer"
+                    >
+                      + Agregar fila
+                    </button>
+                  </div>
+                )}
               </div>
 
-              {/* Optional English Fields Toggle */}
-              <div>
+              {/* 6. Optional English Translation — COLLAPSED BY DEFAULT */}
+              <div className="border border-neutral-200">
                 <button
                   type="button"
                   onClick={() => setShowEnglishFields((v) => !v)}
-                  className="text-xs font-bold underline text-neutral-600 hover:text-neutral-950 cursor-pointer"
+                  aria-expanded={showEnglishFields}
+                  className="w-full px-4 py-3 flex items-center justify-between text-xs font-extrabold uppercase tracking-wider text-neutral-700 hover:bg-neutral-50 cursor-pointer"
                 >
-                  {showEnglishFields
-                    ? 'Ocultar campos en inglés (opcional)'
-                    : '+ Agregar traducción en inglés (opcional)'}
+                  <span>Traducción en inglés (opcional)</span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${showEnglishFields ? 'rotate-180' : ''}`}
+                  />
                 </button>
                 {showEnglishFields && (
-                  <div className="mt-3 p-3.5 bg-neutral-50 border border-neutral-200 space-y-3">
+                  <div className="px-4 pb-4 pt-2 border-t border-neutral-200 space-y-3 bg-neutral-50">
                     <input
                       type="text"
                       value={editingProduct.nameEn || ''}
                       onChange={(e) =>
                         setEditingProduct({ ...editingProduct, nameEn: e.target.value })
                       }
-                      placeholder="Product name in English (optional)"
+                      placeholder="Product name in English"
+                      className="w-full p-2.5 text-sm bg-white border border-neutral-300"
+                    />
+                    <input
+                      type="text"
+                      value={editingProduct.subtitleEn || ''}
+                      onChange={(e) =>
+                        setEditingProduct({ ...editingProduct, subtitleEn: e.target.value })
+                      }
+                      placeholder="Short subtitle in English"
                       className="w-full p-2.5 text-sm bg-white border border-neutral-300"
                     />
                     <textarea
@@ -2119,82 +2288,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       onChange={(e) =>
                         setEditingProduct({ ...editingProduct, descriptionEn: e.target.value })
                       }
-                      placeholder="English description (optional — defaults to Spanish if blank)"
+                      placeholder="English description (defaults to Spanish if blank)"
                       className="w-full p-2.5 text-sm bg-white border border-neutral-300"
                     />
                   </div>
                 )}
               </div>
 
-              {/* Specifications Builder */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-neutral-800">
-                    Especificaciones (opcional)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditingProduct({
-                        ...editingProduct,
-                        specs: [...editingProduct.specs, { ...EMPTY_SPEC }],
-                      })
-                    }
-                    className="text-xs font-bold text-neutral-950 underline cursor-pointer"
-                  >
-                    + Agregar fila
-                  </button>
-                </div>
-
-                {editingProduct.specs.map((spec, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                    <input
-                      type="text"
-                      value={spec.labelEs}
-                      onChange={(e) => {
-                        const next = [...editingProduct.specs];
-                        next[idx] = {
-                          ...next[idx],
-                          labelEs: e.target.value,
-                          labelEn: e.target.value,
-                        };
-                        setEditingProduct({ ...editingProduct, specs: next });
-                      }}
-                      placeholder="Ej. Color"
-                      className="col-span-5 p-2 text-xs border border-neutral-300"
-                    />
-                    <input
-                      type="text"
-                      value={spec.valueEs}
-                      onChange={(e) => {
-                        const next = [...editingProduct.specs];
-                        next[idx] = {
-                          ...next[idx],
-                          valueEs: e.target.value,
-                          valueEn: e.target.value,
-                        };
-                        setEditingProduct({ ...editingProduct, specs: next });
-                      }}
-                      placeholder="Ej. Negro / Plata"
-                      className="col-span-6 p-2 text-xs border border-neutral-300"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          specs: editingProduct.specs.filter((_, i) => i !== idx),
-                        })
-                      }
-                      className="col-span-1 p-1.5 text-neutral-400 hover:text-red-600 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* Sticky Form Submit */}
+              {/* Form Submit */}
               <div className="pt-3 border-t border-neutral-200 flex gap-3">
                 <button
                   type="button"
@@ -2208,7 +2309,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   disabled={savingProduct || uploadingPhoto}
                   className="flex-2 py-3.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-widest hover:bg-neutral-800 cursor-pointer disabled:opacity-60"
                 >
-                  {savingProduct ? 'Guardando...' : 'Guardar y Publicar'}
+                  {savingProduct ? 'Guardando...' : 'Guardar y publicar'}
                 </button>
               </div>
             </form>

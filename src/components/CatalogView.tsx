@@ -1,8 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Search, SlidersHorizontal, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
 import { buildCategoryMap } from '../data/categories';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language, Product } from '../types';
+import { SelectedVariantSummary } from '../utils/contact';
+import {
+  getVariantGroupLabels,
+  translateVariantValue,
+  variantLabelMatches,
+} from '../utils/variants';
 import { ProductCard } from './ProductCard';
 
 interface CatalogViewProps {
@@ -11,47 +17,120 @@ interface CatalogViewProps {
   categories: Category[];
   selectedCategory?: CategoryId;
   initialSearch?: string;
+  searchFocusToken: number;
+  previousCategory?: CategoryId;
   onSelectCategory: (categoryId?: CategoryId) => void;
-  onSelectProduct: (slug: string) => void;
+  onSelectProduct: (slug: string, selection?: SelectedVariantSummary) => void;
 }
 
 type SortMode = 'newest' | 'price_asc' | 'price_desc';
 type PriceBand = 'all' | 'under_50' | '50_150' | '150_500' | 'over_500';
+
+function readUrlFilterParams() {
+  const params = new URLSearchParams(window.location.search);
+  return {
+    q: params.get('q') || '',
+    tipo: params.get('tipo') || '',
+    talla: params.get('talla') || '',
+    color: params.get('color') || '',
+    material: params.get('material') || '',
+    precio: (params.get('precio') as PriceBand) || 'all',
+    orden: (params.get('orden') as SortMode) || 'newest',
+    disponible: params.get('disponible') === '1',
+  };
+}
 
 export const CatalogView: React.FC<CatalogViewProps> = ({
   lang,
   products,
   categories,
   selectedCategory,
-  initialSearch = '',
+  initialSearch,
+  searchFocusToken,
+  previousCategory,
   onSelectCategory,
   onSelectProduct,
 }) => {
   const t = getT(lang);
-  const [search, setSearch] = useState(initialSearch);
-  const [availableOnly, setAvailableOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortMode>('newest');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Hydrate initial filter state directly from URL query params (so Back restores everything!)
+  const initialParams = useMemo(() => readUrlFilterParams(), []);
+
+  const [search, setSearch] = useState(initialSearch ?? initialParams.q);
+  const [selectedType, setSelectedType] = useState(initialParams.tipo);
+  const [selectedSize, setSelectedSize] = useState(initialParams.talla);
+  const [selectedColor, setSelectedColor] = useState(initialParams.color);
+  const [selectedMaterial, setSelectedMaterial] = useState(initialParams.material);
+  const [priceBand, setPriceBand] = useState<PriceBand>(initialParams.precio);
+  const [sortBy, setSortBy] = useState<SortMode>(initialParams.orden);
+  const [availableOnly, setAvailableOnly] = useState(initialParams.disponible);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
-  // Variation & attribute filters
-  const [selectedType, setSelectedType] = useState<string>('');
-  const [selectedSize, setSelectedSize] = useState<string>('');
-  const [selectedColor, setSelectedColor] = useState<string>('');
-  const [selectedMaterial, setSelectedMaterial] = useState<string>('');
-  const [priceBand, setPriceBand] = useState<PriceBand>('all');
-
+  // Re-sync state when browser Back/Forward fires popstate
   useEffect(() => {
-    setSearch(initialSearch);
+    const syncFromUrl = () => {
+      const p = readUrlFilterParams();
+      setSearch(p.q);
+      setSelectedType(p.tipo);
+      setSelectedSize(p.talla);
+      setSelectedColor(p.color);
+      setSelectedMaterial(p.material);
+      setPriceBand(p.precio);
+      setSortBy(p.orden);
+      setAvailableOnly(p.disponible);
+    };
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, []);
+
+  // Sync if App navigated with an explicit initialSearch
+  useEffect(() => {
+    if (typeof initialSearch === 'string') {
+      setSearch(initialSearch);
+    }
   }, [initialSearch]);
 
-  // Reset variation sub-filters when switching main category
+  // Focus on-page search input when user taps magnifying glass in Header while on Catalog
   useEffect(() => {
-    setSelectedType('');
-    setSelectedSize('');
-    setSelectedColor('');
-    setSelectedMaterial('');
-  }, [selectedCategory]);
+    if (searchFocusToken > 0) {
+      requestAnimationFrame(() => {
+        searchInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        searchInputRef.current?.focus();
+      });
+    }
+  }, [searchFocusToken]);
 
+  // Persist current filter/sort/search state into URL query params via replaceState
+  useEffect(() => {
+    const basePath = selectedCategory ? `/categoria/${selectedCategory}` : '/catalogo';
+    const params = new URLSearchParams();
+    if (search.trim()) params.set('q', search.trim());
+    if (selectedType) params.set('tipo', selectedType);
+    if (selectedSize) params.set('talla', selectedSize);
+    if (selectedColor) params.set('color', selectedColor);
+    if (selectedMaterial) params.set('material', selectedMaterial);
+    if (priceBand !== 'all') params.set('precio', priceBand);
+    if (sortBy !== 'newest') params.set('orden', sortBy);
+    if (availableOnly) params.set('disponible', '1');
+    const qs = params.toString();
+    const targetUrl = `${basePath}${qs ? `?${qs}` : ''}`;
+    if (window.location.pathname + window.location.search !== targetUrl) {
+      window.history.replaceState(window.history.state, '', targetUrl);
+    }
+  }, [
+    selectedCategory,
+    search,
+    selectedType,
+    selectedSize,
+    selectedColor,
+    selectedMaterial,
+    priceBand,
+    sortBy,
+    availableOnly,
+  ]);
+
+  // Lock body scroll when filter sheet is open
   useEffect(() => {
     if (!filterDrawerOpen) return;
     const prev = document.body.style.overflow;
@@ -72,11 +151,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   );
   const catMap = useMemo(() => buildCategoryMap(categories), [categories]);
   const activeCategory = selectedCategory ? catMap[selectedCategory] : undefined;
-  const bannerImage = activeCategory?.coverImage || '/images/hero-ranch.jpg';
 
-  // Products scoped to the selected category (for deriving relevant attribute filter chips)
+  // Category-relevant facets ONLY!
+  // Never mix dog collar sizes (Ch/M/G/XL) when shopping for saddles (15″/15½″/16″) or vice versa.
   const categoryScopedProducts = useMemo(
-    () => (selectedCategory ? products.filter((p) => p.categoryId === selectedCategory) : products),
+    () => (selectedCategory ? products.filter((p) => p.categoryId === selectedCategory) : []),
     [products, selectedCategory]
   );
 
@@ -106,14 +185,24 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     };
   }, [categoryScopedProducts]);
 
-  const filteredProducts = useMemo(() => {
+  // Clear irrelevant category facets if switching category programmatically
+  const handleCategorySwitch = (nextCat?: CategoryId) => {
+    setSelectedType('');
+    setSelectedSize('');
+    setSelectedColor('');
+    setSelectedMaterial('');
+    onSelectCategory(nextCat);
+  };
+
+  // Variant-aware matching + separation of made-to-order alternatives when Solo disponibles is active
+  const { primaryProducts, madeToOrderProducts } = useMemo(() => {
     const q = search
       .trim()
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
 
-    const list = products.filter((p) => {
+    const matchesBase = (p: Product) => {
       if (selectedCategory && p.categoryId !== selectedCategory) return false;
       if (availableOnly && p.status === 'sold') return false;
 
@@ -123,13 +212,19 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       }
 
       if (selectedSize) {
-        const hasSize = (p.variations?.sizes || []).some((s) => s.label === selectedSize);
-        if (!hasSize) return false;
+        const sizeOpts = p.variations?.sizes || [];
+        const hasMatch = availableOnly
+          ? sizeOpts.some((s) => variantLabelMatches(s.label, selectedSize) && s.available)
+          : sizeOpts.some((s) => variantLabelMatches(s.label, selectedSize));
+        if (!hasMatch) return false;
       }
 
       if (selectedColor) {
-        const hasColor = (p.variations?.colors || []).some((c) => c.label === selectedColor);
-        if (!hasColor) return false;
+        const colorOpts = p.variations?.colors || [];
+        const hasMatch = availableOnly
+          ? colorOpts.some((c) => variantLabelMatches(c.label, selectedColor) && c.available)
+          : colorOpts.some((c) => variantLabelMatches(c.label, selectedColor));
+        if (!hasMatch) return false;
       }
 
       if (selectedMaterial) {
@@ -151,14 +246,16 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       const haystack = [
         p.nameEs,
         p.nameEn || '',
+        p.subtitleEs || '',
+        p.subtitleEn || '',
         p.descriptionEs,
         p.descriptionEn || '',
         p.sku,
         p.subCategory || '',
         p.variations?.itemType || '',
         p.variations?.material || '',
-        ...(p.variations?.sizes || []).map((s) => s.label),
-        ...(p.variations?.colors || []).map((c) => c.label),
+        ...(p.variations?.sizes || []).map((s) => `${s.label} ${translateVariantValue(s.label, 'en')}`),
+        ...(p.variations?.colors || []).map((c) => `${c.label} ${translateVariantValue(c.label, 'en')}`),
         cat?.nameEs || '',
         cat?.nameEn || '',
         ...(cat?.searchAliases || []),
@@ -169,19 +266,35 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         .replace(/[\u0300-\u036f]/g, '');
 
       return haystack.includes(q);
-    });
+    };
 
-    const sorted = [...list];
-    if (sortBy === 'price_asc') {
-      sorted.sort(
-        (a, b) => (a.priceUsd ?? Number.MAX_SAFE_INTEGER) - (b.priceUsd ?? Number.MAX_SAFE_INTEGER)
-      );
-    } else if (sortBy === 'price_desc') {
-      sorted.sort((a, b) => (b.priceUsd ?? -1) - (a.priceUsd ?? -1));
-    } else {
-      sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const sortList = (arr: Product[]) => {
+      const copy = [...arr];
+      if (sortBy === 'price_asc') {
+        copy.sort(
+          (a, b) =>
+            (a.priceUsd ?? Number.MAX_SAFE_INTEGER) - (b.priceUsd ?? Number.MAX_SAFE_INTEGER)
+        );
+      } else if (sortBy === 'price_desc') {
+        copy.sort((a, b) => (b.priceUsd ?? -1) - (a.priceUsd ?? -1));
+      } else {
+        copy.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      }
+      return copy;
+    };
+
+    const matched = products.filter(matchesBase);
+    if (availableOnly) {
+      return {
+        primaryProducts: sortList(matched.filter((p) => p.status !== 'custom_order')),
+        madeToOrderProducts: sortList(matched.filter((p) => p.status === 'custom_order')),
+      };
     }
-    return sorted;
+
+    return {
+      primaryProducts: sortList(matched),
+      madeToOrderProducts: [],
+    };
   }, [
     products,
     catMap,
@@ -196,6 +309,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     sortBy,
   ]);
 
+  const totalShown = primaryProducts.length + madeToOrderProducts.length;
+
   const clearAllFilters = () => {
     setSearch('');
     setAvailableOnly(false);
@@ -208,10 +323,17 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     onSelectCategory(undefined);
   };
 
-  const activeFilterCount =
-    (selectedCategory ? 1 : 0) +
+  const handleClearSearch = () => {
+    setSearch('');
+    if (!selectedCategory && previousCategory) {
+      onSelectCategory(previousCategory);
+    }
+  };
+
+  const { sizeLabel, colorLabel } = getVariantGroupLabels(selectedCategory || '', lang);
+
+  const drawerFilterCount =
     (availableOnly ? 1 : 0) +
-    (search.trim() ? 1 : 0) +
     (sortBy !== 'newest' ? 1 : 0) +
     (selectedType ? 1 : 0) +
     (selectedSize ? 1 : 0) +
@@ -220,94 +342,105 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     (priceBand !== 'all' ? 1 : 0);
 
   const priceBandLabel: Record<PriceBand, string> = {
-    all: lang === 'es' ? 'Todos los precios' : 'All prices',
+    all: lang === 'es' ? 'Todos' : 'All',
     under_50: lang === 'es' ? 'Hasta $50' : 'Under $50',
     '50_150': '$50 – $150',
     '150_500': '$150 – $500',
     over_500: lang === 'es' ? 'Más de $500' : '$500+',
   };
 
-  const showQuickDogTypeBar = selectedCategory === 'accesorios-perros' && facetOptions.types.length > 0;
+  const showQuickDogTypeBar =
+    selectedCategory === 'accesorios-perros' && facetOptions.types.length > 0;
 
   return (
     <>
       <div className="min-h-[70vh] bg-white animate-fade-up">
-        {/* Collection Banner */}
-        <section className="relative bg-[#7d8084] text-white overflow-hidden">
-          <div className="absolute inset-0">
-            {activeCategory ? (
-              <img
-                src={bannerImage}
-                alt={lang === 'en' ? activeCategory.nameEn : activeCategory.nameEs}
-                className="w-full h-full object-contain object-center mix-blend-multiply opacity-90 scale-105"
-              />
-            ) : (
-              <img
-                src={bannerImage}
-                alt={t.catalogTitle}
-                className="w-full h-full object-cover object-center opacity-55"
-              />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/30" />
+        {/* Compact Light Merchandise-First Header (matches Proposed Catalog Mockup!) */}
+        <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-5 pb-3 sm:pt-8 sm:pb-5 space-y-3.5">
+          {/* Row 1: Serif Title left | Count right */}
+          <div className="flex items-baseline justify-between gap-3">
+            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-neutral-950 truncate">
+              {activeCategory
+                ? lang === 'en'
+                  ? activeCategory.nameEn
+                  : activeCategory.nameEs
+                : t.catalogTitle}
+            </h1>
+            <p className="text-xs sm:text-sm font-medium text-neutral-500 shrink-0">
+              {t.showingProducts(totalShown)}
+            </p>
           </div>
 
-          <div className="relative w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pt-9 pb-6 sm:pt-14 sm:pb-8 flex flex-col justify-between min-h-[200px] sm:min-h-[245px]">
-            <div className="text-center max-w-2xl mx-auto">
-              <p className="text-[11px] sm:text-xs font-medium tracking-wide text-neutral-300">
-                {t.home} / {t.allCatalog}
-                {activeCategory
-                  ? ` / ${lang === 'en' ? activeCategory.nameEn : activeCategory.nameEs}`
-                  : ''}
-              </p>
-
-              <h1 className="mt-2 font-display text-3xl sm:text-5xl font-bold tracking-tight text-white">
-                {activeCategory
-                  ? lang === 'en'
-                    ? activeCategory.nameEn
-                    : activeCategory.nameEs
-                  : t.catalogTitle}
-              </h1>
-
-              {activeCategory && (
-                <p className="mt-2 text-xs sm:text-sm text-neutral-300 max-w-lg mx-auto">
-                  {lang === 'en' ? activeCategory.descriptionEn : activeCategory.descriptionEs}
-                </p>
-              )}
-            </div>
-
-            <div className="mt-7 flex items-center justify-between gap-4">
+          {/* Row 2: Always-visible directly tappable search input */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              id="catalog-search-input"
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              className="w-full pl-10 pr-9 py-2.5 sm:py-3 text-sm bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950 transition-colors"
+            />
+            {search && (
               <button
                 type="button"
-                onClick={() => setFilterDrawerOpen(true)}
-                className="inline-flex items-center gap-2.5 px-4 py-2 rounded-md border border-white/45 bg-black/35 backdrop-blur-xs hover:bg-white hover:text-neutral-950 text-xs sm:text-sm font-semibold text-white transition-all duration-200 active:scale-95 cursor-pointer"
+                onClick={handleClearSearch}
+                aria-label={t.clearFilters}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-950 cursor-pointer"
               >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span>{lang === 'es' ? 'Filtrar y ordenar' : 'Filter and sort'}</span>
-                {activeFilterCount > 0 && (
-                  <span className="ml-0.5 inline-flex items-center justify-center w-5 h-5 text-[10px] font-extrabold rounded-full bg-white text-neutral-950">
-                    {activeFilterCount}
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Row 3: 2-Column Controls — Categoría (first!) | Filtros y orden ▾ */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <select
+              aria-label={lang === 'es' ? 'Categoría' : 'Category'}
+              value={selectedCategory || ''}
+              onChange={(e) => handleCategorySwitch(e.target.value || undefined)}
+              className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-semibold bg-white border border-neutral-300 text-neutral-900 focus:outline-none focus:border-neutral-950 cursor-pointer truncate"
+            >
+              <option value="">{lang === 'es' ? 'Categoría' : 'Category'}</option>
+              {visibleCategories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {lang === 'en' ? cat.nameEn : cat.nameEs}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setFilterDrawerOpen(true)}
+              className="px-3.5 py-2.5 bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-900 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-neutral-600 shrink-0 hidden sm:inline" />
+                <span className="truncate">
+                  {lang === 'es' ? 'Filtros y orden' : 'Filters & sort'}
+                </span>
+                {drawerFilterCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-extrabold rounded-full bg-neutral-950 text-white">
+                    {drawerFilterCount}
                   </span>
                 )}
-              </button>
-
-              <p className="text-xs sm:text-sm font-medium text-neutral-200">
-                {t.showingProducts(filteredProducts.length)}
-              </p>
-            </div>
+              </span>
+              <ChevronDown className="w-4 h-4 text-neutral-500 shrink-0" />
+            </button>
           </div>
-        </section>
 
-        {/* Clean Quick-Filter Pills for Dog Accessories (Collar / Correa-Leash / Pechera + Sizes/Colors) */}
-        {showQuickDogTypeBar && (
-          <div className="border-b border-neutral-200 bg-neutral-50">
-            <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-3.5 flex flex-wrap items-center gap-2">
+          {/* Quick-filter pills when browsing Dog Accessories (Collar / Leash / Pechera + XL/Sizes) */}
+          {showQuickDogTypeBar && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <button
                 type="button"
                 onClick={() => setSelectedType('')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                   selectedType === ''
                     ? 'bg-neutral-950 text-white'
-                    : 'bg-white border border-neutral-300 text-neutral-700 hover:border-neutral-950'
+                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
                 }`}
               >
                 {lang === 'es' ? 'Todos' : 'All'}
@@ -317,130 +450,109 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   key={typeLabel}
                   type="button"
                   onClick={() => setSelectedType(selectedType === typeLabel ? '' : typeLabel)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                     selectedType === typeLabel
                       ? 'bg-neutral-950 text-white'
-                      : 'bg-white border border-neutral-300 text-neutral-700 hover:border-neutral-950'
+                      : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
                   }`}
                 >
-                  {typeLabel}
+                  {translateVariantValue(typeLabel, lang)}
                 </button>
               ))}
-              {facetOptions.sizes.length > 0 && (
-                <span className="hidden sm:inline text-neutral-300 mx-1">|</span>
-              )}
-              {facetOptions.sizes.slice(0, 4).map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => setSelectedSize(selectedSize === sz ? '' : sz)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                    selectedSize === sz
-                      ? 'bg-neutral-950 text-white'
-                      : 'bg-white border border-neutral-200 text-neutral-600 hover:border-neutral-950'
-                  }`}
-                >
-                  {sz}
-                </button>
-              ))}
+              {facetOptions.sizes.map((sz) => {
+                const shortLabel = sz.match(/\(([^)]+)\)/)?.[1] || sz;
+                const displaySz =
+                  lang === 'en' ? translateVariantValue(shortLabel, 'en') : shortLabel;
+                const active = selectedSize !== '' && variantLabelMatches(sz, selectedSize);
+                return (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => setSelectedSize(active ? '' : sz)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-neutral-950 text-white border-neutral-950'
+                        : 'bg-white border-neutral-200 text-neutral-700 hover:border-neutral-950'
+                    }`}
+                  >
+                    {displaySz}
+                  </button>
+                );
+              })}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Active Filter Chips */}
-        {(selectedCategory ||
-          search.trim() ||
-          availableOnly ||
-          selectedType ||
-          selectedSize ||
-          selectedColor ||
-          selectedMaterial ||
-          priceBand !== 'all' ||
-          sortBy !== 'newest') && (
-          <div className="border-b border-neutral-200 bg-white">
-            <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-2.5 flex flex-wrap items-center gap-2">
-              {activeCategory && (
-                <button
-                  type="button"
-                  onClick={() => onSelectCategory(undefined)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800 cursor-pointer"
-                >
-                  <span>{lang === 'en' ? activeCategory.nameEn : activeCategory.nameEs}</span>
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+          {/* Active removable filter chips */}
+          {(selectedType ||
+            selectedSize ||
+            selectedColor ||
+            selectedMaterial ||
+            priceBand !== 'all' ||
+            availableOnly ||
+            sortBy !== 'newest') && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
               {selectedType && (
                 <button
                   type="button"
                   onClick={() => setSelectedType('')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-300 text-neutral-900 text-xs font-semibold hover:border-neutral-950 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
-                  <span>{selectedType}</span>
-                  <X className="w-3.5 h-3.5" />
+                  <span>{translateVariantValue(selectedType, lang)}</span>
+                  <X className="w-3 h-3" />
                 </button>
               )}
               {selectedSize && (
                 <button
                   type="button"
                   onClick={() => setSelectedSize('')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-300 text-neutral-900 text-xs font-semibold hover:border-neutral-950 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>
-                    {t.sizeLabel}: {selectedSize}
+                    {sizeLabel}: {translateVariantValue(selectedSize, lang)}
                   </span>
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3 h-3" />
                 </button>
               )}
               {selectedColor && (
                 <button
                   type="button"
                   onClick={() => setSelectedColor('')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-300 text-neutral-900 text-xs font-semibold hover:border-neutral-950 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>
-                    {t.colorLabel}: {selectedColor}
+                    {colorLabel}: {translateVariantValue(selectedColor, lang)}
                   </span>
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3 h-3" />
                 </button>
               )}
               {selectedMaterial && (
                 <button
                   type="button"
                   onClick={() => setSelectedMaterial('')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-300 text-neutral-900 text-xs font-semibold hover:border-neutral-950 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
-                  <span>{selectedMaterial}</span>
-                  <X className="w-3.5 h-3.5" />
+                  <span>{translateVariantValue(selectedMaterial, lang)}</span>
+                  <X className="w-3 h-3" />
                 </button>
               )}
               {priceBand !== 'all' && (
                 <button
                   type="button"
                   onClick={() => setPriceBand('all')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 border border-neutral-300 text-neutral-900 text-xs font-semibold hover:border-neutral-950 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>{priceBandLabel[priceBand]}</span>
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-              {search.trim() && (
-                <button
-                  type="button"
-                  onClick={() => setSearch('')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-neutral-300 text-neutral-800 text-xs font-semibold hover:border-neutral-950 cursor-pointer"
-                >
-                  <span>“{search.trim()}”</span>
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3 h-3" />
                 </button>
               )}
               {availableOnly && (
                 <button
                   type="button"
                   onClick={() => setAvailableOnly(false)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-neutral-300 text-neutral-800 text-xs font-semibold hover:border-neutral-950 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>{t.filterAvailableOnly}</span>
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3 h-3" />
                 </button>
               )}
               <button
@@ -451,28 +563,89 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 {t.clearFilters}
               </button>
             </div>
-          </div>
-        )}
+          )}
+        </section>
 
         {/* Product Grid */}
-        <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-8 sm:py-12">
-          {filteredProducts.length > 0 ? (
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-2 pb-12 sm:pt-4 sm:pb-16">
+          {primaryProducts.length > 0 ? (
             <>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-                {filteredProducts.map((product) => (
+                {primaryProducts.map((product) => (
                   <ProductCard
                     key={product.id}
                     product={product}
                     categories={categories}
                     lang={lang}
-                    onSelect={onSelectProduct}
+                    onSelect={(slug) =>
+                      onSelectProduct(slug, {
+                        size: selectedSize || undefined,
+                        color: selectedColor || undefined,
+                        itemType: selectedType || undefined,
+                      })
+                    }
                   />
                 ))}
               </div>
+
+              {/* Cleanly separated Made-to-Order section when Solo disponibles is active */}
+              {madeToOrderProducts.length > 0 && (
+                <div className="mt-10 pt-8 border-t border-neutral-200">
+                  <h2 className="text-xs font-extrabold uppercase tracking-[0.16em] text-neutral-500 mb-4">
+                    {t.madeToOrderMatchesTitle}
+                  </h2>
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+                    {madeToOrderProducts.map((product) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        categories={categories}
+                        lang={lang}
+                        onSelect={(slug) =>
+                          onSelectProduct(slug, {
+                            size: selectedSize || undefined,
+                            color: selectedColor || undefined,
+                            itemType: selectedType || undefined,
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <p className="mt-8 text-center text-[11px] text-neutral-500">{t.priceDisclaimer}</p>
             </>
+          ) : madeToOrderProducts.length > 0 ? (
+            <div className="space-y-6">
+              <div className="p-5 bg-neutral-50 border border-neutral-200 text-center">
+                <p className="text-sm font-semibold text-neutral-800">{t.noProductsFound}</p>
+              </div>
+              <div>
+                <h2 className="text-xs font-extrabold uppercase tracking-[0.16em] text-neutral-500 mb-4">
+                  {t.madeToOrderMatchesTitle}
+                </h2>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+                  {madeToOrderProducts.map((product) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      categories={categories}
+                      lang={lang}
+                      onSelect={(slug) =>
+                        onSelectProduct(slug, {
+                          size: selectedSize || undefined,
+                          color: selectedColor || undefined,
+                          itemType: selectedType || undefined,
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
           ) : (
-            <div className="py-20 text-center border border-dashed border-neutral-300 bg-neutral-50">
+            <div className="py-16 text-center border border-dashed border-neutral-300 bg-neutral-50">
               <p className="text-sm font-semibold text-neutral-700">{t.noProductsFound}</p>
               <button
                 type="button"
@@ -486,7 +659,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         </div>
       </div>
 
-      {/* Smooth Full-Viewport Slide-Over Filter & Sort Drawer */}
+      {/* Smooth Slide-Over Filter & Sort Drawer — Category FIRST, category-relevant filters ONLY */}
       <div
         className={`fixed inset-0 z-50 flex justify-end transition-visibility duration-300 ${
           filterDrawerOpen ? 'pointer-events-auto visible' : 'pointer-events-none invisible'
@@ -507,7 +680,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         >
           <div className="px-5 h-16 border-b border-neutral-200 flex items-center justify-between shrink-0">
             <h2 className="text-sm font-extrabold uppercase tracking-[0.12em]">
-              {lang === 'es' ? 'Filtrar y ordenar' : 'Filter and sort'}
+              {lang === 'es' ? 'Filtros y orden' : 'Filters & sort'}
             </h2>
             <button
               type="button"
@@ -520,34 +693,47 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           </div>
 
           <div className="flex-1 overflow-y-auto p-5 space-y-6">
-            {/* Search */}
+            {/* 1. CATEGORY FIRST */}
             <div>
               <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
-                {t.searchBtn}
+                {lang === 'es' ? '1. Categoría' : '1. Category'}
               </label>
-              <div className="relative">
-                <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t.searchPlaceholder}
-                  className="w-full pl-10 pr-8 py-2.5 text-sm border border-neutral-300 rounded-md focus:outline-none focus:border-neutral-950"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-950 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+              <select
+                value={selectedCategory || ''}
+                onChange={(e) => handleCategorySwitch(e.target.value || undefined)}
+                className="w-full p-2.5 text-sm font-semibold bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950"
+              >
+                <option value="">{t.allCategories}</option>
+                {visibleCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {lang === 'en' ? cat.nameEn : cat.nameEs}
+                  </option>
+                ))}
+              </select>
+              {!selectedCategory && (
+                <p className="mt-1.5 text-[11px] text-neutral-500">
+                  {lang === 'es'
+                    ? 'Elige una categoría para filtrar por talla, medida, color o material.'
+                    : 'Choose a category to filter by seat size, collar size, color, or material.'}
+                </p>
+              )}
             </div>
 
-            {/* Type filter (Collar / Correa-Leash / Pechera) */}
-            {facetOptions.types.length > 0 && (
+            {/* 2. AVAILABILITY (Variant-aware!) */}
+            <div className="pt-2 border-t border-neutral-200">
+              <label className="flex items-center justify-between cursor-pointer select-none">
+                <span className="text-sm font-bold text-neutral-900">{t.filterAvailableOnly}</span>
+                <input
+                  type="checkbox"
+                  checked={availableOnly}
+                  onChange={(e) => setAvailableOnly(e.target.checked)}
+                  className="w-4.5 h-4.5 accent-neutral-950"
+                />
+              </label>
+            </div>
+
+            {/* 3. CATEGORY-RELEVANT VARIATION FILTERS ONLY */}
+            {selectedCategory && facetOptions.types.length > 0 && (
               <div className="pt-2 border-t border-neutral-200">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
                   {t.typeLabel}
@@ -564,65 +750,68 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                           : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
                       }`}
                     >
-                      {typeVal}
+                      {translateVariantValue(typeVal, lang)}
                     </button>
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Size filter */}
-            {facetOptions.sizes.length > 0 && (
+            {selectedCategory && facetOptions.sizes.length > 0 && (
               <div className="pt-2 border-t border-neutral-200">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
-                  {t.sizeLabel}
+                  {sizeLabel}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
-                  {facetOptions.sizes.map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      onClick={() => setSelectedSize(selectedSize === sz ? '' : sz)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-                        selectedSize === sz
-                          ? 'bg-neutral-950 text-white border-neutral-950'
-                          : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
-                      }`}
-                    >
-                      {sz}
-                    </button>
-                  ))}
+                  {facetOptions.sizes.map((sz) => {
+                    const active = selectedSize !== '' && variantLabelMatches(sz, selectedSize);
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setSelectedSize(active ? '' : sz)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-neutral-950 text-white border-neutral-950'
+                            : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
+                        }`}
+                      >
+                        {translateVariantValue(sz, lang)}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* Color filter */}
-            {facetOptions.colors.length > 0 && (
+            {selectedCategory && facetOptions.colors.length > 0 && (
               <div className="pt-2 border-t border-neutral-200">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
-                  {t.colorLabel}
+                  {colorLabel}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
-                  {facetOptions.colors.map((col) => (
-                    <button
-                      key={col}
-                      type="button"
-                      onClick={() => setSelectedColor(selectedColor === col ? '' : col)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-                        selectedColor === col
-                          ? 'bg-neutral-950 text-white border-neutral-950'
-                          : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
-                      }`}
-                    >
-                      {col}
-                    </button>
-                  ))}
+                  {facetOptions.colors.map((col) => {
+                    const active = selectedColor !== '' && variantLabelMatches(col, selectedColor);
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setSelectedColor(active ? '' : col)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-neutral-950 text-white border-neutral-950'
+                            : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
+                        }`}
+                      >
+                        {translateVariantValue(col, lang)}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* Material filter */}
-            {facetOptions.materials.length > 0 && (
+            {selectedCategory && facetOptions.materials.length > 0 && (
               <div className="pt-2 border-t border-neutral-200">
                 <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
                   {t.materialLabel}
@@ -639,37 +828,39 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                           : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
                       }`}
                     >
-                      {mat}
+                      {translateVariantValue(mat, lang)}
                     </button>
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Price Range */}
+            {/* 4. PRICE RANGE */}
             <div className="pt-2 border-t border-neutral-200">
               <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
                 {lang === 'es' ? 'Rango de precio (USD)' : 'Price range (USD)'}
               </label>
               <div className="flex flex-wrap gap-1.5">
-                {(['all', 'under_50', '50_150', '150_500', 'over_500'] as PriceBand[]).map((band) => (
-                  <button
-                    key={band}
-                    type="button"
-                    onClick={() => setPriceBand(band)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-                      priceBand === band
-                        ? 'bg-neutral-950 text-white border-neutral-950'
-                        : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
-                    }`}
-                  >
-                    {priceBandLabel[band]}
-                  </button>
-                ))}
+                {(['all', 'under_50', '50_150', '150_500', 'over_500'] as PriceBand[]).map(
+                  (band) => (
+                    <button
+                      key={band}
+                      type="button"
+                      onClick={() => setPriceBand(band)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                        priceBand === band
+                          ? 'bg-neutral-950 text-white border-neutral-950'
+                          : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
+                      }`}
+                    >
+                      {priceBandLabel[band]}
+                    </button>
+                  )
+                )}
               </div>
             </div>
 
-            {/* Sort order */}
+            {/* 5. SORT ORDER */}
             <div className="pt-2 border-t border-neutral-200">
               <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2">
                 {lang === 'es' ? 'Ordenar por' : 'Sort by'}
@@ -686,7 +877,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     key={mode}
                     type="button"
                     onClick={() => setSortBy(mode)}
-                    className={`w-full px-3.5 py-2.5 text-left text-sm font-medium rounded-md border flex items-center justify-between transition-colors cursor-pointer ${
+                    className={`w-full px-3.5 py-2.5 text-left text-sm font-medium border flex items-center justify-between transition-colors cursor-pointer ${
                       sortBy === mode
                         ? 'border-neutral-950 bg-neutral-950 text-white'
                         : 'border-neutral-200 bg-white text-neutral-800 hover:border-neutral-400'
@@ -696,64 +887,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     {sortBy === mode && <Check className="w-4 h-4" />}
                   </button>
                 ))}
-              </div>
-            </div>
-
-            {/* Availability toggle */}
-            <div className="pt-2 border-t border-neutral-200">
-              <label className="flex items-center justify-between cursor-pointer select-none">
-                <span className="text-sm font-bold text-neutral-900">{t.filterAvailableOnly}</span>
-                <input
-                  type="checkbox"
-                  checked={availableOnly}
-                  onChange={(e) => setAvailableOnly(e.target.checked)}
-                  className="w-4.5 h-4.5 accent-neutral-950"
-                />
-              </label>
-            </div>
-
-            {/* Category picker */}
-            <div className="pt-2 border-t border-neutral-200">
-              <label className="block text-xs font-extrabold uppercase tracking-wider text-neutral-500 mb-2.5">
-                {lang === 'es' ? 'Categoría' : 'Category'}
-              </label>
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectCategory(undefined);
-                    setFilterDrawerOpen(false);
-                  }}
-                  className={`w-full px-3 py-2 text-left text-sm rounded-md flex items-center justify-between cursor-pointer transition-colors ${
-                    !selectedCategory
-                      ? 'bg-neutral-950 text-white font-bold'
-                      : 'text-neutral-700 hover:bg-neutral-100 font-medium'
-                  }`}
-                >
-                  <span>{t.allCategories}</span>
-                  {!selectedCategory && <Check className="w-4 h-4" />}
-                </button>
-                {visibleCategories.map((cat) => {
-                  const active = selectedCategory === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        onSelectCategory(cat.id);
-                        setFilterDrawerOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 text-left text-sm rounded-md flex items-center justify-between cursor-pointer transition-colors ${
-                        active
-                          ? 'bg-neutral-950 text-white font-bold'
-                          : 'text-neutral-700 hover:bg-neutral-100 font-medium'
-                      }`}
-                    >
-                      <span>{lang === 'en' ? cat.nameEn : cat.nameEs}</span>
-                      {active && <Check className="w-4 h-4" />}
-                    </button>
-                  );
-                })}
               </div>
             </div>
           </div>
@@ -771,9 +904,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               onClick={() => setFilterDrawerOpen(false)}
               className="flex-1 py-3 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800 cursor-pointer"
             >
-              {lang === 'es'
-                ? `Ver (${filteredProducts.length})`
-                : `Show (${filteredProducts.length})`}
+              {lang === 'es' ? `Ver (${totalShown})` : `Show (${totalShown})`}
             </button>
           </div>
         </aside>

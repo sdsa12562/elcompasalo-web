@@ -1,14 +1,18 @@
 import React, { useEffect } from 'react';
 import { CalendarClock, MapPin, MessageCircle, MessageSquare, Phone, Truck, X } from 'lucide-react';
 import { getT } from '../i18n/translations';
-import { Language, SiteSettings } from '../types';
+import { Language, Product, SiteSettings } from '../types';
 import {
   buildCustomOrderMessage,
   buildGeneralWhatsAppMessage,
+  buildProductInquiryMessage,
   buildSmsHref,
   buildTelHref,
   buildWhatsAppHref,
+  formatPrice,
+  SelectedVariantSummary,
 } from '../utils/contact';
+import { translateVariantValue } from '../utils/variants';
 
 interface ContactModalProps {
   open: boolean;
@@ -16,6 +20,10 @@ interface ContactModalProps {
   lang: Language;
   settings: SiteSettings;
   context?: 'general' | 'custom_order';
+  productContext?: {
+    product: Product;
+    selection?: SelectedVariantSummary;
+  } | null;
 }
 
 export const ContactModal: React.FC<ContactModalProps> = ({
@@ -24,6 +32,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({
   lang,
   settings,
   context = 'general',
+  productContext = null,
 }) => {
   const t = getT(lang);
 
@@ -43,10 +52,21 @@ export const ContactModal: React.FC<ContactModalProps> = ({
 
   if (!open) return null;
 
-  const message =
-    context === 'custom_order'
+  const activeProd = context === 'custom_order' ? null : productContext;
+
+  const message = activeProd
+    ? buildProductInquiryMessage(activeProd.product, lang, settings, activeProd.selection)
+    : context === 'custom_order'
       ? buildCustomOrderMessage(lang)
       : buildGeneralWhatsAppMessage(lang);
+
+  const selectionSummaryParts: string[] = [];
+  if (activeProd?.selection?.size) {
+    selectionSummaryParts.push(translateVariantValue(activeProd.selection.size, lang));
+  }
+  if (activeProd?.selection?.color) {
+    selectionSummaryParts.push(translateVariantValue(activeProd.selection.color, lang));
+  }
 
   return (
     <div
@@ -57,14 +77,21 @@ export const ContactModal: React.FC<ContactModalProps> = ({
         className="w-full max-w-md bg-[#0e0e0e] text-white border border-white/15 shadow-2xl overflow-hidden animate-modal-in"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top bar */}
         <div className="px-6 pt-6 pb-4 flex items-start justify-between gap-4 border-b border-white/10">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-neutral-400">
-              {context === 'custom_order' ? t.customOrdersEyebrow : settings.businessName}
+              {activeProd
+                ? activeProd.product.sku
+                : context === 'custom_order'
+                  ? t.customOrdersEyebrow
+                  : settings.businessName}
             </p>
             <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-white">
-              {context === 'custom_order' ? t.customOrdersCta : t.contactModalTitle}
+              {activeProd
+                ? t.howToBuyTitle
+                : context === 'custom_order'
+                  ? t.customOrdersCta
+                  : t.contactModalTitle}
             </h2>
           </div>
           <button
@@ -77,9 +104,33 @@ export const ContactModal: React.FC<ContactModalProps> = ({
           </button>
         </div>
 
-        {/* Body */}
         <div className="p-6 space-y-4">
-          <p className="text-sm text-neutral-300 leading-relaxed">{t.contactModalSubtitle}</p>
+          {activeProd ? (
+            <div className="p-3.5 bg-white/5 border border-white/15 flex items-center gap-3">
+              <img
+                src={activeProd.product.images[0] || '/images/montura-charra.jpg'}
+                alt={activeProd.product.nameEs}
+                className="w-12 h-12 object-contain bg-white p-1 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-white truncate">
+                  {lang === 'en' && activeProd.product.nameEn
+                    ? activeProd.product.nameEn
+                    : activeProd.product.nameEs}
+                </p>
+                {selectionSummaryParts.length > 0 && (
+                  <p className="text-[11px] text-neutral-300 mt-0.5">
+                    {selectionSummaryParts.join(' · ')}
+                  </p>
+                )}
+                <p className="text-[11px] font-semibold text-neutral-400 mt-0.5">
+                  {activeProd.product.sku} · {formatPrice(activeProd.product, lang)}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-neutral-300 leading-relaxed">{t.contactModalSubtitle}</p>
+          )}
 
           {/* Priority #1: Direct Call */}
           <a
@@ -97,18 +148,16 @@ export const ContactModal: React.FC<ContactModalProps> = ({
                 </span>
               </div>
             </div>
-            <span className="text-xs font-extrabold uppercase tracking-wider">
-              {lang === 'es' ? 'Llamar' : 'Call'}
-            </span>
+            <span className="text-xs font-extrabold uppercase tracking-wider">{t.callNow}</span>
           </a>
 
-          {/* Priority #2: WhatsApp + Priority #3: SMS */}
+          {/* Priority #2: WhatsApp + Priority #3: SMS (carries product SKU & selection when on a product page!) */}
           <div className="grid grid-cols-2 gap-3">
             <a
               href={buildWhatsAppHref(settings, message)}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 py-3.5 px-4 bg-[#1faa52] hover:bg-[#199446] text-white text-xs font-extrabold uppercase tracking-wider transition-colors"
+              className="flex items-center justify-center gap-2 py-3.5 px-4 bg-[#157347] hover:bg-[#11603b] text-white text-xs font-extrabold uppercase tracking-wider transition-colors"
             >
               <MessageCircle className="w-4 h-4 shrink-0" />
               <span>WhatsApp</span>
@@ -123,7 +172,6 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             </a>
           </div>
 
-          {/* Info strip */}
           <div className="pt-3 border-t border-white/10 space-y-2 text-xs text-neutral-400">
             <div className="flex items-center gap-2">
               <MapPin className="w-3.5 h-3.5 text-neutral-500 shrink-0" />

@@ -28,6 +28,8 @@ create table if not exists public.products (
   sku text not null,
   category_id text not null,
   sub_category text,
+  subtitle_es text,
+  subtitle_en text,
   name_es text not null,
   name_en text,
   description_es text not null,
@@ -45,9 +47,13 @@ create table if not exists public.products (
   updated_at timestamptz not null default now()
 );
 
--- Migración segura si la tabla products ya existía sin la columna variations
+-- Migración segura si la tabla products ya existía sin columnas nuevas
 alter table public.products
   add column if not exists variations jsonb not null default '{}'::jsonb;
+alter table public.products
+  add column if not exists subtitle_es text;
+alter table public.products
+  add column if not exists subtitle_en text;
 
 create index if not exists idx_products_category_id on public.products (category_id);
 create index if not exists idx_products_status on public.products (status);

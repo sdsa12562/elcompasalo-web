@@ -1,9 +1,9 @@
 import React from 'react';
-import { ArrowUpRight } from 'lucide-react';
 import { buildCategoryMap, DEFAULT_CATEGORIES } from '../data/categories';
 import { getT } from '../i18n/translations';
 import { Category, Language, Product } from '../types';
 import { formatPrice } from '../utils/contact';
+import { translateVariantValue } from '../utils/variants';
 
 interface ProductCardProps {
   product: Product;
@@ -26,34 +26,33 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const isSold = product.status === 'sold';
   const mainImage = product.images[0] || category?.coverImage || '/images/montura-charra.jpg';
 
-  const availSizes = (product.variations?.sizes || []).filter((s) => s.available).length;
-  const availColors = (product.variations?.colors || []).filter((c) => c.available).length;
+  // Crisp 1-line subtitle (matching Proposed Cards: e.g. "Caoba y miel" or "15″ · 15½″ · 16″")
+  const availSizes = (product.variations?.sizes || [])
+    .filter((s) => s.available)
+    .map((s) => translateVariantValue(s.label, lang));
 
-  const variantHintParts: string[] = [];
-  if (availSizes > 1) {
-    variantHintParts.push(lang === 'es' ? `${availSizes} tallas` : `${availSizes} sizes`);
-  }
-  if (availColors > 1) {
-    variantHintParts.push(lang === 'es' ? `${availColors} colores` : `${availColors} colors`);
-  }
+  const subtitle =
+    (lang === 'en' ? product.subtitleEn || product.subtitleEs : product.subtitleEs) ||
+    (availSizes.length > 1 ? availSizes.slice(0, 4).join(' · ') : '') ||
+    (product.variations?.material ? translateVariantValue(product.variations.material, lang) : '');
 
   const statusBadge = () => {
     switch (product.status) {
       case 'sold':
         return (
-          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-neutral-950 text-white">
+          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-neutral-950 text-white">
             {t.statusSold}
           </span>
         );
       case 'last_one':
         return (
-          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-neutral-950 text-white">
+          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-neutral-950 text-white">
             {t.statusLastOne}
           </span>
         );
       case 'custom_order':
         return (
-          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-white text-neutral-950 border border-neutral-950">
+          <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide bg-white text-neutral-950 border border-neutral-950">
             {t.statusCustom}
           </span>
         );
@@ -73,9 +72,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           onSelect(product.slug);
         }
       }}
-      className="group cursor-pointer bg-white border border-neutral-200 hover:border-neutral-950 hover:-translate-y-0.5 hover:shadow-md transition-all duration-250 ease-out flex flex-col overflow-hidden"
+      className="group cursor-pointer bg-white border border-neutral-200 hover:border-neutral-950 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col overflow-hidden h-full"
     >
-      {/* Square studio product image */}
+      {/* Square pure-white studio image */}
       <div className="relative aspect-square bg-white overflow-hidden border-b border-neutral-100">
         <img
           src={mainImage}
@@ -86,42 +85,27 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           }`}
         />
 
-        {/* Top-left status badge */}
-        <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1">{statusBadge()}</div>
-
-        {/* Subtle corner hover arrow */}
-        <div className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-neutral-950 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-          <ArrowUpRight className="w-3.5 h-3.5" />
-        </div>
+        {statusBadge() && <div className="absolute top-2 left-2">{statusBadge()}</div>}
       </div>
 
-      {/* Product info & price right underneath */}
-      <div className="p-3 sm:p-4 flex flex-col flex-1 justify-between gap-2 bg-white">
-        <div>
-          <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
-            {category ? (lang === 'en' ? category.nameEn : category.nameEs) : ''}
-          </p>
-          <h3 className="mt-1 text-sm sm:text-[15px] font-semibold text-neutral-950 leading-snug line-clamp-2 group-hover:underline underline-offset-4">
-            {title}
-          </h3>
-          {variantHintParts.length > 0 && (
-            <p className="mt-1 text-[11px] text-neutral-500">{variantHintParts.join(' • ')}</p>
-          )}
-        </div>
+      {/* Measurement-first title, 1-line subtitle, and aligned price */}
+      <div className="p-3 sm:p-4 flex flex-col flex-1 bg-white">
+        <h3 className="text-[13.5px] sm:text-[15px] font-bold text-neutral-950 leading-snug line-clamp-2 group-hover:underline underline-offset-4">
+          {title}
+        </h3>
 
-        <div className="pt-1 flex items-baseline justify-between gap-2">
+        {subtitle && (
+          <p className="mt-1 text-[11.5px] sm:text-xs text-neutral-500 truncate">{subtitle}</p>
+        )}
+
+        <div className="mt-auto pt-2.5 flex items-baseline justify-between gap-2">
           <p
-            className={`text-sm sm:text-base font-extrabold tracking-tight ${
-              product.priceMode === 'quote'
-                ? 'text-neutral-700 text-xs sm:text-sm uppercase tracking-wider'
-                : 'text-neutral-950'
-            } ${isSold ? 'line-through text-neutral-400' : ''}`}
+            className={`text-[14px] sm:text-[15px] font-extrabold tracking-tight ${
+              isSold ? 'line-through text-neutral-400' : 'text-neutral-950'
+            }`}
           >
             {priceText}
           </p>
-          <span className="text-[10px] font-mono text-neutral-400 hidden sm:inline">
-            {product.sku}
-          </span>
         </div>
       </div>
     </article>

@@ -16,11 +16,11 @@ if (isCloudConfigured && SUPABASE_URL && SUPABASE_ANON_KEY) {
 
 // Local browser storage keys (used for instant offline/preview mode before Supabase is linked)
 const LS_KEYS = {
-  products: 'ecs_products_v2',
+  products: 'ecs_products_v3',
   categories: 'ecs_categories_v1',
   reviews: 'ecs_reviews_v1',
-  gallery: 'ecs_gallery_v1',
-  settings: 'ecs_settings_v1',
+  gallery: 'ecs_gallery_v2',
+  settings: 'ecs_settings_v2',
   localPin: 'ecs_admin_pin_v1',
 };
 
@@ -54,6 +54,8 @@ interface DbProductRow {
   sku: string;
   category_id: Product['categoryId'];
   sub_category: string | null;
+  subtitle_es?: string | null;
+  subtitle_en?: string | null;
   name_es: string;
   name_en: string | null;
   description_es: string;
@@ -92,6 +94,8 @@ function fromDbProduct(row: DbProductRow): Product {
     sku: row.sku,
     categoryId: row.category_id,
     subCategory: row.sub_category ?? undefined,
+    subtitleEs: row.subtitle_es ?? undefined,
+    subtitleEn: row.subtitle_en ?? undefined,
     nameEs: row.name_es,
     nameEn: row.name_en ?? undefined,
     descriptionEs: row.description_es,
@@ -117,6 +121,8 @@ function toDbProduct(p: Product): DbProductRow {
     sku: p.sku,
     category_id: p.categoryId,
     sub_category: p.subCategory ?? p.variations?.itemType ?? null,
+    subtitle_es: p.subtitleEs ?? null,
+    subtitle_en: p.subtitleEn ?? null,
     name_es: p.nameEs,
     name_en: p.nameEn ?? null,
     description_es: p.descriptionEs,

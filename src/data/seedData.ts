@@ -14,7 +14,7 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   venmoHandle: '',
   customLogoUrl: '',
   yearsInBusiness: '3',
-  heroImages: ['/images/hero-ranch.jpg', '/images/caballo-2.jpg', '/images/caballo-1.jpg'],
+  heroImages: ['/images/hero-ranch.jpg', '/images/caballo-2.jpg'],
   productionCleared: false,
 };
 
@@ -24,34 +24,36 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'montura-charra-bicolor-cincelada-15',
     sku: 'ECS-M001',
     categoryId: 'monturas',
-    nameEs: 'Montura Charra Bicolor Cincelada 15"',
-    nameEn: '15" Two-Tone Hand-Tooled Charro Saddle',
+    nameEs: '15″ · Montura charra bicolor cincelada',
+    nameEn: '15″ · Two-Tone Tooled Charro Saddle',
+    subtitleEs: 'Caoba y miel',
+    subtitleEn: 'Mahogany & tan',
     descriptionEs:
-      'Montura charra artesanal para adulto elaborada en piel fina bicolor (caoba y miel) con cincelado profundo a mano, conchos plateados y fuste reforzado. Excelente balance y comodidad tanto para cabalgata como presentación. Contamos con más de 20 monturas disponibles y también fabricamos sobre pedido.',
+      'Montura charra artesanal para adulto elaborada en piel fina bicolor (caoba y miel) con cincelado profundo a mano, conchos plateados y fuste reforzado. Excelente balance y comodidad tanto para cabalgata como presentación.',
     descriptionEn:
-      'Handcrafted adult Charro saddle in two-tone mahogany and chestnut leather with deep hand tooling, silver conchos, and a reinforced wood tree. Built for comfort and presentation. Over 20 saddles in stock and custom orders welcome.',
+      'Handcrafted adult Charro saddle in two-tone mahogany and tan leather with deep hand tooling, silver conchos, and a reinforced wood tree. Built for riding comfort and show presentation.',
     priceMode: 'exact',
     priceUsd: 1250,
     status: 'last_one',
     featured: true,
     adultOnly: true,
     customizable: true,
-    images: ['/images/montura-charra.jpg', '/images/caballo-1.jpg'],
+    images: ['/images/montura-charra.jpg'],
     variations: {
       material: 'Piel Vaqueta Cincelada',
+      picturedFinish: 'Bicolor Caoba / Miel',
       sizes: [
-        { label: '15"', available: true },
-        { label: '15.5"', available: false },
-        { label: '16"', available: false },
+        { label: '15″', available: true },
+        { label: '15½″', available: false },
+        { label: '16″', available: false },
       ],
       colors: [{ label: 'Bicolor Caoba / Miel', available: true }],
     },
     specs: [
-      { labelEs: 'Medida de asiento', labelEn: 'Seat size', valueEs: '15" (Adulto)', valueEn: '15" (Adult)' },
+      { labelEs: 'Medida del asiento', labelEn: 'Seat size', valueEs: '15″ (Adulto)', valueEn: '15″ (Adult)' },
       { labelEs: 'Material', labelEn: 'Material', valueEs: 'Piel vaqueta cincelada a mano', valueEn: 'Hand-tooled genuine leather' },
-      { labelEs: 'Color', labelEn: 'Color', valueEs: 'Bicolor Caoba / Miel', valueEn: 'Two-Tone Mahogany / Chestnut' },
+      { labelEs: 'Acabado', labelEn: 'Finish', valueEs: 'Bicolor caoba y miel', valueEn: 'Two-tone mahogany & tan' },
       { labelEs: 'Herrajes', labelEn: 'Hardware', valueEs: 'Conchos plateados grabados', valueEn: 'Engraved silver-tone conchos' },
-      { labelEs: 'Disponibilidad', labelEn: 'Availability', valueEs: 'Entrega en Provo, UT o envío a todo EE. UU.', valueEn: 'Provo, UT pickup or US shipping' },
     ],
     createdAt: '2026-12-20T12:00:00Z',
     updatedAt: '2026-12-20T12:00:00Z',
@@ -61,25 +63,28 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'montura-charra-negra-gala-plata-15-5',
     sku: 'ECS-M002',
     categoryId: 'monturas',
-    nameEs: 'Montura Charra Negra de Gala — Detalle Plata',
-    nameEn: 'Black Gala Charro Saddle — Silver Detail',
+    nameEs: 'Montura charra negra de gala',
+    nameEn: 'Black Gala Charro Saddle',
+    subtitleEs: '15″ · 15½″ · 16″',
+    subtitleEn: '15″ · 15½″ · 16″',
     descriptionEs:
-      'Montura de lujo en piel negro mate con bordado floral en contraste plateado y estribos pulidos. Una pieza elegante y llamativa disponible en medidas de adulto o fabricada totalmente sobre pedido con tus iniciales, color de piel y herrajes preferidos.',
+      'Montura de gala en piel negra mate con bordado floral en contraste y estribos pulidos. Disponible en medidas de adulto con acabado Negro / Plata o Negro / Oro, y fabricada también sobre pedido con iniciales y herrajes a elección.',
     descriptionEn:
-      'Luxury matte black leather Charro saddle featuring contrasting silver floral embossing and polished stirrups. Available in adult sizes or fully custom-built to order with your initials and hardware.',
+      'Luxury matte black leather Charro gala saddle with contrasting floral embossing and polished stirrups. Available in adult seat sizes in Black / Silver or Black / Gold finish, or custom built to order.',
     priceMode: 'quote',
     priceUsd: null,
     status: 'available',
     featured: true,
     adultOnly: true,
     customizable: true,
-    images: ['/images/montura-negra.jpg', '/images/caballo-2.jpg'],
+    images: ['/images/montura-negra.jpg'],
     variations: {
-      material: 'Piel Negro Mate',
+      material: 'Piel Negra Mate',
+      picturedFinish: 'Negro / Plata',
       sizes: [
-        { label: '15"', available: true },
-        { label: '15.5"', available: true },
-        { label: '16"', available: true },
+        { label: '15″', available: true },
+        { label: '15½″', available: true },
+        { label: '16″', available: true },
       ],
       colors: [
         { label: 'Negro / Plata', available: true },
@@ -87,10 +92,10 @@ export const SEED_PRODUCTS: Product[] = [
       ],
     },
     specs: [
-      { labelEs: 'Medida de asiento', labelEn: 'Seat size', valueEs: '15" / 15.5" / 16" (Sobre pedido)', valueEn: '15" / 15.5" / 16" (Custom available)' },
-      { labelEs: 'Acabado', labelEn: 'Finish', valueEs: 'Negro mate con bordado fino', valueEn: 'Matte black with fine embossing' },
-      { labelEs: 'Línea', labelEn: 'Line', valueEs: 'Solo Adulto — Gala / Presentación', valueEn: 'Adult Only — Gala / Show' },
-      { labelEs: 'Personalización', labelEn: 'Customization', valueEs: 'Iniciales, color y herraje a elegir', valueEn: 'Custom initials, color & hardware' },
+      { labelEs: 'Medidas del asiento', labelEn: 'Seat sizes', valueEs: '15″ / 15½″ / 16″ (Adulto)', valueEn: '15″ / 15½″ / 16″ (Adult)' },
+      { labelEs: 'Material', labelEn: 'Material', valueEs: 'Piel negra mate bordada', valueEn: 'Embossed matte black leather' },
+      { labelEs: 'Acabados', labelEn: 'Finishes', valueEs: 'Negro / Plata y Negro / Oro', valueEn: 'Black / Silver & Black / Gold' },
+      { labelEs: 'Personalización', labelEn: 'Customization', valueEs: 'Iniciales, color y herrajes a elegir', valueEn: 'Custom initials, color & hardware' },
     ],
     createdAt: '2026-12-19T12:00:00Z',
     updatedAt: '2026-12-19T12:00:00Z',
@@ -100,12 +105,14 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'freno-charro-pavonado-plata-grabada',
     sku: 'ECS-FC01',
     categoryId: 'frenos-charros',
-    nameEs: 'Freno Charro Pavonado con Grabado Plateado',
-    nameEn: 'Blued Iron Charro Bit with Silver Engraving',
+    nameEs: 'Freno charro pavonado',
+    nameEn: 'Blued Iron Charro Bit',
+    subtitleEs: 'Grabado plateado',
+    subtitleEn: 'Silver engraved',
     descriptionEs:
-      'Freno charro tradicional en hierro pavonado oscuro con piernas grabadas en plata y cadenilla barbada incluida. Manejamos más de 20 modelos diferentes en existencia para todo tipo de caballo.',
+      'Freno charro tradicional en hierro pavonado oscuro con piernas grabadas en plata y cadenilla barbada incluida. Manejamos más de 20 modelos en existencia.',
     descriptionEn:
-      'Traditional Mexican Charro bit forged in blued dark iron with ornate silver-inlaid shanks and curb chain included. Over 20 models in stock.',
+      'Traditional Mexican Charro bit forged in dark blued iron with silver-engraved shanks and curb chain included. Over 20 models in stock.',
     priceMode: 'exact',
     priceUsd: 135,
     status: 'available',
@@ -115,6 +122,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/freno-charro.jpg'],
     variations: {
       material: 'Hierro Pavonado',
+      picturedFinish: 'Pavonado / Plata',
       colors: [{ label: 'Pavonado / Plata', available: true }],
     },
     specs: [
@@ -130,12 +138,14 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'freno-deportivo-acero-rodillo-cobre',
     sku: 'ECS-FD01',
     categoryId: 'frenos-deportivos',
-    nameEs: 'Freno Deportivo Acero Inoxidable con Rodillo de Cobre',
-    nameEn: 'Stainless Performance Bit with Copper Roller',
+    nameEs: 'Freno deportivo de acero',
+    nameEn: 'Stainless Performance Bit',
+    subtitleEs: 'Rodillo de cobre',
+    subtitleEn: 'Copper roller',
     descriptionEs:
       'Freno deportivo pulido de acero inoxidable con rodillo central de cobre que favorece la salivación y suavidad de boca. Ideal para trabajo diario, entrenamiento y competencia.',
     descriptionEn:
-      'Polished stainless steel performance bit with a central copper roller encouraging salivation and soft response. Great for daily training and competition.',
+      'Polished stainless steel performance bit with a central copper roller encouraging salivation and soft response. Built for daily training and competition.',
     priceMode: 'exact',
     priceUsd: 95,
     status: 'available',
@@ -144,10 +154,11 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/freno-deportivo.jpg'],
     variations: {
       material: 'Acero Inoxidable',
+      picturedFinish: 'Acero Pulido / Cobre',
       colors: [{ label: 'Acero Pulido / Cobre', available: true }],
     },
     specs: [
-      { labelEs: 'Material', labelEn: 'Material', valueEs: 'Acero inoxidable + cobre', valueEn: 'Stainless steel + copper' },
+      { labelEs: 'Material', labelEn: 'Material', valueEs: 'Acero inoxidable + rodillo de cobre', valueEn: 'Stainless steel + copper roller' },
       { labelEs: 'Uso', labelEn: 'Use', valueEs: 'Deportivo / Rienda / Trabajo', valueEn: 'Performance / Reining / Training' },
       { labelEs: 'Acabado', labelEn: 'Finish', valueEs: 'Pulido espejo anticorrosión', valueEn: 'Mirror-polished rust resistant' },
     ],
@@ -159,10 +170,12 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'espuelas-charras-pavonadas-incrustacion-plata',
     sku: 'ECS-E001',
     categoryId: 'espuelas',
-    nameEs: 'Espuelas Charras Pavonadas con Rodaja Estrella',
-    nameEn: 'Blued Steel Charro Spurs with Star Rowels',
+    nameEs: 'Espuelas charras pavonadas',
+    nameEn: 'Blued Steel Charro Spurs',
+    subtitleEs: 'Rodaja estrella · 3 modelos',
+    subtitleEn: 'Star rowels · 3 models',
     descriptionEs:
-      'Par de espuelas para adulto en acero pavonado con incrustaciones plateadas artesanales y rodaja estrella de sonido limpio. Disponibles en 3 modelos diferentes.',
+      'Par de espuelas para adulto en acero pavonado con incrustaciones plateadas artesanales y rodaja estrella de sonido limpio. Disponibles en 3 modelos.',
     descriptionEn:
       'Pair of adult blued steel spurs with handcrafted silver inlays and crisp star rowels. Available in 3 distinct models.',
     priceMode: 'exact',
@@ -173,6 +186,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/espuelas.jpg'],
     variations: {
       material: 'Acero Pavonado',
+      picturedFinish: 'Pavonado / Plata',
       sizes: [{ label: 'Adulto Estándar', available: true }],
       colors: [
         { label: 'Pavonado / Plata', available: true },
@@ -192,12 +206,14 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'correones-piel-cincelada-para-espuelas',
     sku: 'ECS-CE01',
     categoryId: 'correones-espuelas',
-    nameEs: 'Correones para Espuelas en Piel Cincelada',
-    nameEn: 'Hand-Tooled Leather Spur Straps',
+    nameEs: 'Correones para espuelas',
+    nameEn: 'Tooled Leather Spur Straps',
+    subtitleEs: 'Piel cincelada · 3 colores',
+    subtitleEn: 'Tooled leather · 3 colors',
     descriptionEs:
-      'Correones gruesos para espuelas en piel genuina cincelada a mano, con hebillas metálicas reforzadas y costura resistente. Disponibles en tono café oscuro, miel y negro.',
+      'Correones gruesos para espuelas en piel genuina cincelada a mano, con hebillas metálicas reforzadas y costura resistente. Disponibles en café oscuro, miel y negro.',
     descriptionEn:
-      'Heavy-duty hand-tooled genuine leather spur straps with sturdy metal buckles. Available in dark brown, chestnut, and black.',
+      'Heavy-duty hand-tooled genuine leather spur straps with sturdy metal buckles. Available in dark brown, tan, and black.',
     priceMode: 'exact',
     priceUsd: 42,
     status: 'available',
@@ -206,6 +222,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/espuelas.jpg'],
     variations: {
       material: 'Piel Cincelada',
+      picturedFinish: 'Café Oscuro',
       colors: [
         { label: 'Café Oscuro', available: true },
         { label: 'Miel', available: true },
@@ -224,10 +241,12 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'carona-charra-fieltro-grueso-refuerzo-piel',
     sku: 'ECS-CA01',
     categoryId: 'caronas',
-    nameEs: 'Carona Charra de Fieltro Grueso con Piel Cincelada',
-    nameEn: 'Heavy-Felt Charro Saddle Pad with Tooled Leather',
+    nameEs: 'Carona charra de fieltro grueso',
+    nameEn: 'Heavy-Felt Charro Saddle Pad',
+    subtitleEs: 'Refuerzo en piel cincelada',
+    subtitleEn: 'Tooled leather wear patches',
     descriptionEs:
-      'Carona / suadero de alta densidad en fieltro negro grueso que absorbe impacto y protege el lomo del caballo, con refuerzos laterales de piel cincelada y costura blanca de lujo.',
+      'Carona / suadero de alta densidad en fieltro negro grueso que absorbe impacto y protege el lomo del caballo, con refuerzos laterales de piel cincelada y costura blanca.',
     descriptionEn:
       'High-density black felt saddle pad designed to cushion and protect your horse’s back, finished with hand-tooled leather wear patches and contrast stitching.',
     priceMode: 'exact',
@@ -238,6 +257,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/carona.jpg'],
     variations: {
       material: 'Fieltro y Piel',
+      picturedFinish: 'Negro / Miel',
       colors: [
         { label: 'Negro / Miel', available: true },
         { label: 'Café / Hueso', available: true },
@@ -246,7 +266,6 @@ export const SEED_PRODUCTS: Product[] = [
     specs: [
       { labelEs: 'Material', labelEn: 'Material', valueEs: 'Fieltro grueso + piel genuina', valueEn: 'Heavy felt + genuine leather' },
       { labelEs: 'Medida', labelEn: 'Size', valueEs: 'Estándar adulto para montura charra', valueEn: 'Standard adult Charro fit' },
-      { labelEs: 'Color', labelEn: 'Color', valueEs: 'Negro con cuero miel', valueEn: 'Black with chestnut leather' },
     ],
     createdAt: '2026-12-14T12:00:00Z',
     updatedAt: '2026-12-14T12:00:00Z',
@@ -256,12 +275,14 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'riendas-trenzadas-cuero-crudo-colores',
     sku: 'ECS-R001',
     categoryId: 'riendas',
-    nameEs: 'Riendas Trenzadas — Distintos Colores',
-    nameEn: 'Hand-Braided Reins — Multiple Colors',
+    nameEs: 'Riendas trenzadas en cuero crudo',
+    nameEn: 'Hand-Braided Rawhide Reins',
+    subtitleEs: 'Varios colores disponibles',
+    subtitleEn: 'Multiple colors available',
     descriptionEs:
-      'Riendas trenzadas con excelente tacto y resistencia. Contamos con variedad de colores y estilos en piel y cuero crudo. Selecciona tu color preferido y pregúntanos directo.',
+      'Riendas trenzadas con excelente tacto y resistencia. Variedad de colores en piel y cuero crudo. Selecciona tu color preferido para preguntar disponibilidad.',
     descriptionEn:
-      'Durable braided reins with great feel and balance. Multiple colors and leather/rawhide styles in stock—select your preferred color and message us.',
+      'Durable braided reins with great balance and feel. Multiple rawhide and leather colorways in stock—select your preferred color before messaging.',
     priceMode: 'from',
     priceUsd: 55,
     status: 'available',
@@ -270,6 +291,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/riendas-cabezada.jpg'],
     variations: {
       material: 'Cuero Crudo / Piel',
+      picturedFinish: 'Natural / Café',
       colors: [
         { label: 'Natural / Café', available: true },
         { label: 'Negro / Blanco', available: true },
@@ -279,8 +301,8 @@ export const SEED_PRODUCTS: Product[] = [
       ],
     },
     specs: [
-      { labelEs: 'Colores', labelEn: 'Colors', valueEs: 'Múltiples colores disponibles', valueEn: 'Multiple colors in stock' },
       { labelEs: 'Material', labelEn: 'Material', valueEs: 'Piel y cuero crudo trenzado', valueEn: 'Braided leather & rawhide' },
+      { labelEs: 'Colores', labelEn: 'Colors', valueEs: 'Múltiples colores en stock', valueEn: 'Multiple colors in stock' },
     ],
     createdAt: '2026-12-13T12:00:00Z',
     updatedAt: '2026-12-13T12:00:00Z',
@@ -290,8 +312,10 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'cabezada-cincelada-herraje-plateado',
     sku: 'ECS-CB01',
     categoryId: 'cabezadas',
-    nameEs: 'Cabezada Cincelada con Hebillas Plateadas',
-    nameEn: 'Tooled Leather Headstall with Silver Buckles',
+    nameEs: 'Cabezada cincelada con hebillas',
+    nameEn: 'Tooled Leather Headstall',
+    subtitleEs: 'Café oscuro · Miel · Negro',
+    subtitleEn: 'Dark brown · Tan · Black',
     descriptionEs:
       'Cabezada artesanal en piel gruesa con cincelado fino y hebillas plateadas de excelente vista. Ajustable para caballo adulto.',
     descriptionEn:
@@ -304,6 +328,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/riendas-cabezada.jpg'],
     variations: {
       material: 'Piel Cincelada',
+      picturedFinish: 'Café Oscuro',
       colors: [
         { label: 'Café Oscuro', available: true },
         { label: 'Miel', available: true },
@@ -322,8 +347,10 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'bozal-artesanal-cuero-crudo-tejido',
     sku: 'ECS-B001',
     categoryId: 'bozales',
-    nameEs: 'Bozal Tejido a Mano en Cuero Crudo',
+    nameEs: 'Bozal tejido en cuero crudo',
     nameEn: 'Hand-Braided Rawhide Bosal',
+    subtitleEs: 'Natural · Café · Negro',
+    subtitleEn: 'Natural · Brown · Black',
     descriptionEs:
       'Bozal tradicional tejido con firmeza y acabado limpio, ideal para arrendar y trabajar caballos con suavidad y precisión.',
     descriptionEn:
@@ -336,6 +363,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/riendas-cabezada.jpg'],
     variations: {
       material: 'Cuero Crudo',
+      picturedFinish: 'Natural / Café',
       colors: [
         { label: 'Natural / Negro', available: true },
         { label: 'Natural / Café', available: true },
@@ -353,8 +381,10 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'cuarta-piel-trenzada-artesanal',
     sku: 'ECS-CU01',
     categoryId: 'cuartas',
-    nameEs: 'Cuarta Trenzada a Mano en Piel',
+    nameEs: 'Cuarta trenzada en piel',
     nameEn: 'Hand-Braided Leather Quirt',
+    subtitleEs: 'Café · Negro · Bicolor',
+    subtitleEn: 'Brown · Black · Two-tone',
     descriptionEs:
       'Cuarta fina trenzada a mano con correa para muñeca y excelente durabilidad. Disponible en varios colores y combinaciones.',
     descriptionEn:
@@ -367,6 +397,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/riendas-cabezada.jpg'],
     variations: {
       material: 'Piel Trenzada',
+      picturedFinish: 'Café',
       colors: [
         { label: 'Café', available: true },
         { label: 'Negro', available: true },
@@ -375,7 +406,6 @@ export const SEED_PRODUCTS: Product[] = [
     },
     specs: [
       { labelEs: 'Material', labelEn: 'Material', valueEs: 'Piel trenzada fina', valueEn: 'Braided genuine leather' },
-      { labelEs: 'Colores', labelEn: 'Colors', valueEs: 'Café, negro, bicolor', valueEn: 'Brown, black & two-tone' },
     ],
     createdAt: '2026-12-10T12:00:00Z',
     updatedAt: '2026-12-10T12:00:00Z',
@@ -385,8 +415,10 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'mortigon-piel-reforzada-herraje-fino',
     sku: 'ECS-MT01',
     categoryId: 'mortigones',
-    nameEs: 'Mortigón en Piel Reforzada con Herraje Fino',
-    nameEn: 'Heavy Leather Mortigón / Martingale',
+    nameEs: 'Mortigón en piel reforzada',
+    nameEn: 'Heavy Leather Martingale',
+    subtitleEs: 'Café oscuro · Negro',
+    subtitleEn: 'Dark brown · Black',
     descriptionEs:
       'Mortigón fabricado en piel de alta resistencia, costuras dobles y herrajes duraderos para excelente control y presentación.',
     descriptionEn:
@@ -399,6 +431,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/riendas-cabezada.jpg'],
     variations: {
       material: 'Piel Gruesa',
+      picturedFinish: 'Café Oscuro',
       colors: [
         { label: 'Café Oscuro', available: true },
         { label: 'Negro', available: true },
@@ -416,8 +449,10 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'cincho-tejido-distintos-colores',
     sku: 'ECS-CN01',
     categoryId: 'cinchos',
-    nameEs: 'Cincho Reforzado — Distintos Colores',
-    nameEn: 'Heavy-Duty Cinches — Multiple Colors',
+    nameEs: '32″–36″ · Cincho reforzado tejido',
+    nameEn: '32″–36″ · Heavy-Duty Woven Cinch',
+    subtitleEs: '32″ · 34″ · 36″ · 4 colores',
+    subtitleEn: '32″ · 34″ · 36″ · 4 colors',
     descriptionEs:
       'Cinchos cómodos y resistentes con hebillas de acero inoxidable en una amplia variedad de colores y medidas para combinar con tu montura y carona.',
     descriptionEn:
@@ -430,10 +465,11 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/carona.jpg'],
     variations: {
       material: 'Tejido Reforzado',
+      picturedFinish: 'Negro / Blanco',
       sizes: [
-        { label: '32"', available: true },
-        { label: '34"', available: true },
-        { label: '36"', available: true },
+        { label: '32″', available: true },
+        { label: '34″', available: true },
+        { label: '36″', available: true },
       ],
       colors: [
         { label: 'Negro / Blanco', available: true },
@@ -443,8 +479,8 @@ export const SEED_PRODUCTS: Product[] = [
       ],
     },
     specs: [
-      { labelEs: 'Colores', labelEn: 'Colors', valueEs: 'Negro, rojo, turquesa, café y más', valueEn: 'Black, red, teal, brown & more' },
       { labelEs: 'Hebillas', labelEn: 'Buckles', valueEs: 'Acero inoxidable', valueEn: 'Stainless steel' },
+      { labelEs: 'Medidas', labelEn: 'Lengths', valueEs: '32″, 34″ y 36″', valueEn: '32″, 34″ & 36″' },
     ],
     createdAt: '2026-12-08T12:00:00Z',
     updatedAt: '2026-12-08T12:00:00Z',
@@ -454,8 +490,10 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'pechopretal-charro-cincelado-piel',
     sku: 'ECS-PP01',
     categoryId: 'pechopretales',
-    nameEs: 'Pechopretal Charro en Piel Cincelada',
-    nameEn: 'Hand-Tooled Charro Leather Breast Collar',
+    nameEs: 'Pechopretal charro cincelado',
+    nameEn: 'Tooled Charro Breast Collar',
+    subtitleEs: 'Caoba / miel · Negro',
+    subtitleEn: 'Mahogany / tan · Black',
     descriptionEs:
       'Pechopretal en piel gruesa cincelada a mano con conchos plateados y ajuste firme. También lo fabricamos a juego con tu montura sobre pedido.',
     descriptionEn:
@@ -469,6 +507,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: ['/images/montura-charra.jpg'],
     variations: {
       material: 'Piel Cincelada',
+      picturedFinish: 'Caoba / Miel',
       colors: [
         { label: 'Caoba / Miel', available: true },
         { label: 'Negro', available: true },
@@ -487,12 +526,14 @@ export const SEED_PRODUCTS: Product[] = [
     sku: 'ECS-P001',
     categoryId: 'accesorios-perros',
     subCategory: 'Collar',
-    nameEs: 'Collares para Perro en Piel Cincelada (1,000+ en Stock)',
-    nameEn: 'Hand-Tooled Leather Dog Collars (1,000+ In Stock)',
+    nameEs: 'Collares de piel cincelada',
+    nameEn: 'Tooled Leather Dog Collars',
+    subtitleEs: 'Ch · M · G · XL',
+    subtitleEn: 'S · M · L · XL',
     descriptionEs:
-      '¡Contamos con más de 1,000 collares para perro disponibles! Diseños artesanales en piel cincelada, colores variados, hebillas resistentes de latón y acero para razas chicas, medianas y grandes.',
+      'Collares artesanales para perro en piel cincelada con hebillas resistentes de latón y acero para razas chicas, medianas, grandes y XL. Amplia variedad de más de 1,000 modelos y colores disponibles.',
     descriptionEn:
-      'Over 1,000 handcrafted dog collars currently in stock! Tooled leather and vibrant designs with heavy brass/steel hardware for small, medium, and large breeds.',
+      'Handcrafted tooled leather dog collars with heavy brass and steel buckles for small, medium, large, and XL breeds. Over 1,000 styles and colors available.',
     priceMode: 'from',
     priceUsd: 25,
     status: 'available',
@@ -502,7 +543,8 @@ export const SEED_PRODUCTS: Product[] = [
     variations: {
       itemType: 'Collar',
       material: 'Piel Cincelada',
-      width: '1.5"',
+      width: '1½″',
+      picturedFinish: 'Café Oscuro',
       sizes: [
         { label: 'Chico (Ch)', available: true },
         { label: 'Mediano (M)', available: true },
@@ -519,8 +561,8 @@ export const SEED_PRODUCTS: Product[] = [
     },
     specs: [
       { labelEs: 'Tipo', labelEn: 'Type', valueEs: 'Collar para perro', valueEn: 'Dog collar' },
-      { labelEs: 'Ancho', labelEn: 'Width', valueEs: '1" / 1.5" / 2"', valueEn: '1" / 1.5" / 2"' },
-      { labelEs: 'Inventario', labelEn: 'Inventory', valueEs: 'Más de 1,000 modelos y colores', valueEn: '1,000+ styles & colors' },
+      { labelEs: 'Ancho', labelEn: 'Width', valueEs: '1″ / 1½″ / 2″', valueEn: '1″ / 1½″ / 2″' },
+      { labelEs: 'Variedad', labelEn: 'Selection', valueEs: 'Más de 1,000 estilos y colores', valueEn: '1,000+ styles & colors' },
     ],
     createdAt: '2026-12-06T12:00:00Z',
     updatedAt: '2026-12-06T12:00:00Z',
@@ -531,8 +573,10 @@ export const SEED_PRODUCTS: Product[] = [
     sku: 'ECS-P002',
     categoryId: 'accesorios-perros',
     subCategory: 'Correa / Leash',
-    nameEs: 'Correa (Leash) Reforzada en Piel con Broche Pesado',
-    nameEn: 'Heavy-Duty Tooled Leather Dog Leash',
+    nameEs: '4–6 ft · Correa (Leash) en piel',
+    nameEn: '4–6 ft · Heavy Leather Dog Leash',
+    subtitleEs: 'Piel gruesa · Broche pesado',
+    subtitleEn: 'Heavy leather · Brass clasp',
     descriptionEs:
       'Correa (leash) de piel gruesa con mosquetón metálico de uso rudo y costura reforzada, ideal para paseos diarios y perros de tiro fuerte.',
     descriptionEn:
@@ -542,11 +586,12 @@ export const SEED_PRODUCTS: Product[] = [
     status: 'available',
     featured: false,
     adultOnly: false,
-    images: ['/images/collar-perro.jpg'],
+    images: ['/images/correa-perro.jpg'],
     variations: {
       itemType: 'Correa / Leash',
       material: 'Piel Gruesa',
-      width: '1"',
+      width: '1″',
+      picturedFinish: 'Café Oscuro',
       sizes: [
         { label: '4 ft (1.2 m)', available: true },
         { label: '6 ft (1.8 m)', available: true },
@@ -570,8 +615,10 @@ export const SEED_PRODUCTS: Product[] = [
     sku: 'ECS-P003',
     categoryId: 'accesorios-perros',
     subCategory: 'Pechera',
-    nameEs: 'Pechera Artesanal en Piel Reforzada para Perro',
-    nameEn: 'Handcrafted Heavy Leather Dog Harness',
+    nameEs: 'Pechera artesanal en piel',
+    nameEn: 'Handcrafted Leather Dog Harness',
+    subtitleEs: 'M · G · XL',
+    subtitleEn: 'M · L · XL',
     descriptionEs:
       'Pechera ergonómica en piel genuina reforzada con argollas metálicas y ajuste en pecho y lomo. Máxima comodidad y sujeción para razas medianas y grandes.',
     descriptionEn:
@@ -581,11 +628,12 @@ export const SEED_PRODUCTS: Product[] = [
     status: 'available',
     featured: false,
     adultOnly: false,
-    images: ['/images/collar-perro.jpg'],
+    images: ['/images/pechera-perro.jpg'],
     variations: {
       itemType: 'Pechera',
       material: 'Piel Reforzada',
-      width: '1.5"',
+      width: '1½″',
+      picturedFinish: 'Café Oscuro',
       sizes: [
         { label: 'Mediano (M)', available: true },
         { label: 'Grande (G)', available: true },
@@ -611,8 +659,8 @@ export const SEED_REVIEWS: Review[] = [
     customerName: 'Carlos Mendoza',
     location: 'Salt Lake City, UT',
     rating: 5,
-    productBoughtEs: 'Montura Charra Bicolor 15"',
-    productBoughtEn: '15" Two-Tone Charro Saddle',
+    productBoughtEs: '15″ · Montura charra bicolor',
+    productBoughtEn: '15″ · Two-Tone Charro Saddle',
     commentEs:
       'Excelente trato del Compa Salo. Fui con cita previa a Provo para ver las monturas y quedé sorprendido con la calidad de la piel y el precio, mucho mejor que en otros lados.',
     commentEn:
@@ -624,7 +672,7 @@ export const SEED_REVIEWS: Review[] = [
     customerName: 'Miguel Ángel R.',
     location: 'Boise, ID',
     rating: 5,
-    productBoughtEs: 'Freno Charro + Carona',
+    productBoughtEs: 'Freno charro + Carona',
     productBoughtEn: 'Charro Bit + Saddle Pad',
     commentEs:
       'Le pagué por Venmo y ese mismo día me confirmó el envío. Llegó súper bien empacado hasta Idaho y el freno está impecable. 100% recomendado.',
@@ -637,8 +685,8 @@ export const SEED_REVIEWS: Review[] = [
     customerName: 'José Luis Hernández',
     location: 'Ogden, UT',
     rating: 5,
-    productBoughtEs: 'Espuelas y Collares para Perros',
-    productBoughtEn: 'Spurs & Dog Collars',
+    productBoughtEs: 'Espuelas y collares de piel',
+    productBoughtEn: 'Spurs & Leather Dog Collars',
     commentEs:
       'Fui por unas espuelas y terminé llevándome también 3 collares de piel para mis perros porque tiene muchísima variedad y precios bien accesibles.',
     commentEn:
@@ -657,16 +705,9 @@ export const SEED_GALLERY: GalleryPhoto[] = [
   },
   {
     id: 'gal-2',
-    imageUrl: '/images/caballo-2.jpg',
-    captionEs: 'Porte charro con freno pavonado y detalles plateados',
-    captionEn: 'Charro elegance with blued iron silver-inlaid bit',
+    imageUrl: '/images/caballo-galeria-3.jpg',
+    captionEs: 'Cabezada artesanal y riendas trenzadas en el rancho',
+    captionEn: 'Handcrafted headstall and braided reins at the ranch',
     createdAt: '2026-12-10T12:00:00Z',
-  },
-  {
-    id: 'gal-3',
-    imageUrl: '/images/hero-ranch.jpg',
-    captionEs: 'Tradición ecuestre y calidad que dura años',
-    captionEn: 'Equestrian tradition and craftsmanship built to last',
-    createdAt: '2026-12-01T12:00:00Z',
   },
 ];

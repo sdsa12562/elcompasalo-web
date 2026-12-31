@@ -32,6 +32,8 @@ export interface ProductSpec {
 export interface ProductVariantOption {
   label: string;
   available: boolean;
+  /** Optional photo URL matching this specific color/finish */
+  imageUrl?: string;
 }
 
 export interface ProductVariations {
@@ -41,9 +43,11 @@ export interface ProductVariations {
   material?: string;
   /** Optional width/gauge (e.g. '1"', '1.5"', '2"') */
   width?: string;
-  /** Selectable sizes (e.g. Ch, M, G, XL or 15", 15.5", 16") with per-variant stock */
+  /** Explicitly states which color/finish is pictured in the primary photo */
+  picturedFinish?: string;
+  /** Selectable sizes (e.g. Ch, M, G, XL or 15″, 15½″, 16″) with per-variant stock */
   sizes?: ProductVariantOption[];
-  /** Selectable colors (e.g. Negro, Café Oscuro, Miel, Turquesa) with per-variant stock */
+  /** Selectable colors/finishes (e.g. Negro / Plata, Negro / Oro) with per-variant stock */
   colors?: ProductVariantOption[];
 }
 
@@ -54,6 +58,9 @@ export interface Product {
   categoryId: CategoryId;
   /** Optional legacy sub-tag (mirrors variations.itemType when used) */
   subCategory?: string;
+  /** Clean short subtitle displayed on cards (e.g. "Caoba y miel", "Grabado plateado") */
+  subtitleEs?: string;
+  subtitleEn?: string;
   nameEs: string;
   nameEn?: string;
   descriptionEs: string;

@@ -1,4 +1,5 @@
 import { Language, Product, SiteSettings } from '../types';
+import { getVariantGroupLabels, translateVariantValue } from './variants';
 
 export interface SelectedVariantSummary {
   size?: string;
@@ -23,21 +24,36 @@ export function formatPrice(product: Product, lang: Language): string {
   return `${formatted} USD`;
 }
 
-export function getProductShareUrl(product: Product, settings: SiteSettings): string {
+export function getProductShareUrl(
+  product: Product,
+  settings: SiteSettings,
+  selection?: SelectedVariantSummary
+): string {
   const origin =
     typeof window !== 'undefined' &&
     window.location.hostname !== 'localhost' &&
     window.location.hostname !== '127.0.0.1'
       ? window.location.origin
       : `https://${settings.domain}`;
-  return `${origin}/producto/${product.slug}`;
+  const params = new URLSearchParams();
+  if (selection?.size) params.set('talla', selection.size);
+  if (selection?.color) params.set('color', selection.color);
+  const qs = params.toString();
+  return `${origin}/producto/${product.slug}${qs ? `?${qs}` : ''}`;
 }
 
-export function getLiveCurrentProductUrl(product: Product): string {
+export function getLiveCurrentProductUrl(
+  product: Product,
+  selection?: SelectedVariantSummary
+): string {
+  const params = new URLSearchParams();
+  if (selection?.size) params.set('talla', selection.size);
+  if (selection?.color) params.set('color', selection.color);
+  const qs = params.toString();
   if (typeof window !== 'undefined') {
-    return `${window.location.origin}/producto/${product.slug}`;
+    return `${window.location.origin}/producto/${product.slug}${qs ? `?${qs}` : ''}`;
   }
-  return `/producto/${product.slug}`;
+  return `/producto/${product.slug}${qs ? `?${qs}` : ''}`;
 }
 
 export function buildTelHref(settings: SiteSettings): string {
@@ -63,24 +79,36 @@ export function buildProductInquiryMessage(
 ): string {
   const name = lang === 'en' && product.nameEn ? product.nameEn : product.nameEs;
   const price = formatPrice(product, lang);
-  const url = getProductShareUrl(product, settings);
+  const url = getProductShareUrl(product, settings, selection);
+  const { sizeLabel, colorLabel } = getVariantGroupLabels(product.categoryId, lang);
 
   const variantParts: string[] = [];
   if (selection?.itemType) {
-    variantParts.push(`${lang === 'en' ? 'Type' : 'Tipo'}: ${selection.itemType}`);
+    variantParts.push(
+      `${lang === 'en' ? 'Type' : 'Tipo'}: ${translateVariantValue(selection.itemType, lang)}`
+    );
   }
   if (selection?.size) {
-    variantParts.push(`${lang === 'en' ? 'Size' : 'Talla/Medida'}: ${selection.size}`);
+    variantParts.push(`${sizeLabel}: ${translateVariantValue(selection.size, lang)}`);
   }
   if (selection?.color) {
-    variantParts.push(`${lang === 'en' ? 'Color' : 'Color'}: ${selection.color}`);
+    variantParts.push(`${colorLabel}: ${translateVariantValue(selection.color, lang)}`);
   }
-  const variantLine = variantParts.length > 0 ? `\n${variantParts.join(' | ')}` : '';
+  const variantLine = variantParts.length > 0 ? `\n${variantParts.join(' · ')}` : '';
+
+  const isQuote = product.priceMode === 'quote' || product.priceUsd === null;
+
+  if (isQuote) {
+    if (lang === 'en') {
+      return `Hi! I'd like to ask for the price and availability of "${name}" (SKU: ${product.sku})${variantLine} at Horse Accesorios El Compa Salo.\n${url}`;
+    }
+    return `¡Hola! Quisiera consultar el precio y disponibilidad de "${name}" (Código: ${product.sku})${variantLine} en Horse Accesorios El Compa Salo.\n${url}`;
+  }
 
   if (lang === 'en') {
-    return `Hi! I'm interested in "${name}" (Code: ${product.sku} | ${price})${variantLine} from Horse Accesorios El Compa Salo. Is it still available?\n${url}`;
+    return `Hi! I'm interested in "${name}" (SKU: ${product.sku} · ${price})${variantLine} at Horse Accesorios El Compa Salo. Is it still available?\n${url}`;
   }
-  return `¡Hola! Me interesa el artículo "${name}" (Código: ${product.sku} | ${price})${variantLine} que vi en Horse Accesorios El Compa Salo. ¿Sigue disponible?\n${url}`;
+  return `¡Hola! Me interesa "${name}" (Código: ${product.sku} · ${price})${variantLine} en Horse Accesorios El Compa Salo. ¿Sigue disponible?\n${url}`;
 }
 
 export function buildCustomOrderMessage(lang: Language): string {

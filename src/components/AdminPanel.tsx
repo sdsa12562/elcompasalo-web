@@ -223,6 +223,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Settings form state
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings>(settings);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
 
   const catMap = useMemo(() => buildCategoryMap(categories), [categories]);
   const sortedCategories = useMemo(
@@ -448,7 +449,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await navigator.clipboard.writeText(url);
       setCopiedId(product.id);
       setTimeout(() => setCopiedId(null), 2000);
-      showToast('Enlace copiado — pégalo directo en Facebook o WhatsApp');
+      showToast('Enlace copiado. Pégalo directo en Facebook o WhatsApp.');
     } catch {
       prompt('Copia este enlace:', url);
     }
@@ -804,7 +805,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await saveGalleryPhoto({
         id: `gal-${Date.now()}`,
         imageUrl: url,
-        captionEs: newGalleryCaption.trim() || 'Horse Accesorios El Compa Salo — Provo, Utah',
+        captionEs: newGalleryCaption.trim() || 'Horse Accesorios El Compa Salo, Provo, Utah',
         createdAt: new Date().toISOString(),
       });
       setNewGalleryCaption('');
@@ -849,7 +850,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     try {
       const url = await uploadProductImage(files[0], 'branding');
       setSettingsDraft((prev) => ({ ...prev, customLogoUrl: url }));
-      showToast('Logo cargado — presiona "Guardar ajustes"');
+      showToast('Logo cargado. Presiona "Guardar ajustes".');
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Error al subir logo');
     }
@@ -857,6 +858,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSettingsError('');
     const urlFields: [string, string][] = [
       ['Facebook', settingsDraft.facebookUrl],
       ['Instagram', settingsDraft.instagramUrl],
@@ -864,7 +866,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     ];
     for (const [label, raw] of urlFields) {
       if (raw.trim() && !sanitizeHttpUrl(raw)) {
-        alert(`El enlace de ${label} debe comenzar con https:// o http://`);
+        setSettingsError(
+          `El enlace de ${label} no es válido. Debe comenzar con https:// (ejemplo: https://facebook.com/elcompasalo).`
+        );
         return;
       }
     }
@@ -882,7 +886,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await onRefreshData();
       showToast('Ajustes guardados');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'No se pudieron guardar los ajustes.');
+      setSettingsError(
+        err instanceof Error ? err.message : 'No se pudieron guardar los ajustes. Intenta de nuevo.'
+      );
     } finally {
       setSavingSettings(false);
     }
@@ -1508,7 +1514,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     ) : (
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-mono text-neutral-400">#{idx + 1}</span>
+                          <span className="text-xs font-semibold tabular-nums text-neutral-500">#{idx + 1}</span>
                           <span className="text-sm font-bold text-neutral-950">{cat.nameEs}</span>
                           <span className="text-xs text-neutral-500">/ {cat.nameEn}</span>
                           <span className="px-1.5 py-0.5 text-[10px] font-bold bg-neutral-100 text-neutral-700">
@@ -1819,11 +1825,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {/* ==================== TAB 5: AJUSTES DEL NEGOCIO ==================== */}
         {tab === 'ajustes' && (
           <div className="space-y-6">
-            <form onSubmit={handleSaveSettings} className="space-y-6">
+            <form onSubmit={handleSaveSettings} noValidate className="space-y-6">
               <div className="bg-white border border-neutral-200 p-5 space-y-4">
                 <h2 className="text-sm font-extrabold uppercase tracking-wider">
                   Datos del negocio, teléfono y logotipo
                 </h2>
+
+                {settingsError && (
+                  <div
+                    role="alert"
+                    className="p-3 bg-red-50 border border-red-300 text-xs font-bold text-red-700 flex items-start gap-2"
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{settingsError}</span>
+                  </div>
+                )}
 
                 <div className="p-4 bg-neutral-50 border border-neutral-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                   <div>

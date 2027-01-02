@@ -164,12 +164,12 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
 
     const safeName = sanitizeMetaText(product.name_es || '');
     const pageTitle = `${statusPrefix}${safeName} | Horse Accesorios El Compa Salo`;
-    const ogTitle = `${statusPrefix}${safeName} — ${priceLabel}`;
+    const ogTitle = `${statusPrefix}${safeName} (${priceLabel})`;
     const cleanDesc = sanitizeMetaText(product.description_es || '');
     const ogDescription =
       cleanDesc.length > 155
         ? `${cleanDesc.slice(0, 152)}...`
-        : cleanDesc || 'Horse Accesorios El Compa Salo en Provo, Utah — Envíos a todo EE. UU.';
+        : cleanDesc || 'Horse Accesorios El Compa Salo en Provo, Utah. Envíos a todo EE. UU.';
     const ogImage = toAbsoluteUrl(product.images?.[0], origin);
     const ogUrl = `${origin}/producto/${encodeURIComponent(slug)}`;
 

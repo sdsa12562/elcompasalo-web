@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, CalendarClock, ChevronRight, MessageCircle, Phone, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowLeft, ChevronRight, MessageCircle, Phone } from 'lucide-react';
 import { getT } from '../i18n/translations';
 import { Language, SiteSettings } from '../types';
 import { buildGeneralWhatsAppMessage, buildTelHref, buildWhatsAppHref } from '../utils/contact';
@@ -56,8 +56,8 @@ export const PoliciesView: React.FC<PoliciesViewProps> = ({
       {/* Main Policy Document */}
       <article className="w-full max-w-4xl mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-8">
         <header className="space-y-2 border-b border-neutral-200 pb-6">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-neutral-500">
-            {settings.businessName} · {isEn ? settings.locationEn : settings.locationEs}
+          <p className="text-xs font-semibold text-neutral-600">
+            {settings.businessName}, {isEn ? settings.locationEn : settings.locationEs}
           </p>
           <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-neutral-950">
             {t.policiesTitle}
@@ -72,13 +72,10 @@ export const PoliciesView: React.FC<PoliciesViewProps> = ({
         <div className="space-y-7 text-sm text-neutral-700 leading-relaxed">
           {/* 1. Appointments */}
           <section className="space-y-2">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-neutral-950 flex items-center gap-2">
-              <CalendarClock className="w-4 h-4 text-neutral-800 shrink-0" aria-hidden="true" />
-              <span>
-                {isEn
-                  ? '1. In-Person Visits (By Appointment Only)'
-                  : '1. Visitas en Persona (Solo con Cita Previa)'}
-              </span>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-neutral-950">
+              {isEn
+                ? '1. In-Person Visits (By Appointment Only)'
+                : '1. Visitas en Persona (Solo con Cita Previa)'}
             </h2>
             <p>
               {isEn
@@ -89,13 +86,10 @@ export const PoliciesView: React.FC<PoliciesViewProps> = ({
 
           {/* 2. Shipping & Payments */}
           <section className="space-y-2 pt-5 border-t border-neutral-100">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-neutral-950 flex items-center gap-2">
-              <Truck className="w-4 h-4 text-neutral-800 shrink-0" aria-hidden="true" />
-              <span>
-                {isEn
-                  ? '2. Shipping & Payments (United States Only)'
-                  : '2. Envíos y Pagos (Solo Estados Unidos)'}
-              </span>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-neutral-950">
+              {isEn
+                ? '2. Shipping & Payments (United States Only)'
+                : '2. Envíos y Pagos (Solo Estados Unidos)'}
             </h2>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
@@ -131,7 +125,7 @@ export const PoliciesView: React.FC<PoliciesViewProps> = ({
               </li>
               <li>
                 {isEn
-                  ? 'Custom orders (sobre pedido — custom seat sizes, leather colors, initials, or hardware) are final sale once production begins. Any required deposit and estimated lead time are confirmed before work starts.'
+                  ? 'Custom orders (sobre pedido: custom seat sizes, leather colors, initials, or hardware) are final sale once production begins. Any required deposit and estimated lead time are confirmed before work starts.'
                   : 'Los trabajos sobre pedido (medidas especiales de asiento, colores, iniciales grabadas o herrajes personalizados) son venta final una vez iniciada su fabricación. El anticipo y tiempo estimado de entrega se acuerdan claramente antes de iniciar.'}
               </li>
               <li>
@@ -163,13 +157,10 @@ export const PoliciesView: React.FC<PoliciesViewProps> = ({
 
           {/* 5. Privacy & Cookie-Free Notice */}
           <section className="space-y-2 pt-5 border-t border-neutral-100">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-neutral-950 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-neutral-800 shrink-0" aria-hidden="true" />
-              <span>
-                {isEn
-                  ? '5. Privacy Notice & Cookie-Free Browsing'
-                  : '5. Aviso de Privacidad y Navegación Libre de Cookies'}
-              </span>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-neutral-950">
+              {isEn
+                ? '5. Privacy Notice & Cookie-Free Browsing'
+                : '5. Aviso de Privacidad y Navegación Libre de Cookies'}
             </h2>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
@@ -189,7 +180,7 @@ export const PoliciesView: React.FC<PoliciesViewProps> = ({
               </li>
               <li>
                 {isEn
-                  ? 'When you call, text (SMS), or message us on WhatsApp, your contact details are used solely to answer your inquiry, schedule appointments, or coordinate shipping — we never sell or rent customer information.'
+                  ? 'When you call, text (SMS), or message us on WhatsApp, your contact details are used solely to answer your inquiry, schedule appointments, or coordinate shipping. We never sell or rent customer information.'
                   : 'Cuando llamas, envías SMS o escribes por WhatsApp, tu información se usa únicamente para responder tu consulta, agendar citas o coordinar envíos; jamás vendemos ni compartimos datos de clientes.'}
               </li>
               <li>

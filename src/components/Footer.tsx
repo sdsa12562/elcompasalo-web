@@ -64,11 +64,11 @@ export const Footer: React.FC<FooterProps> = ({
 
             <div className="space-y-2.5">
               <div className="flex items-center gap-2 text-sm text-neutral-200">
-                <MapPin className="w-4 h-4 text-neutral-500 shrink-0" />
+                <MapPin className="w-4 h-4 text-neutral-400 shrink-0" aria-hidden="true" />
                 <span>{lang === 'es' ? settings.locationEs : settings.locationEn}</span>
               </div>
 
-              <p className="text-sm text-neutral-400 leading-relaxed max-w-sm">
+              <p className="text-sm text-neutral-300 leading-relaxed max-w-sm">
                 {t.footerAppointment} {t.footerShipping}
               </p>
 
@@ -77,7 +77,7 @@ export const Footer: React.FC<FooterProps> = ({
                   href={buildTelHref(settings)}
                   className="inline-flex items-center gap-2.5 text-lg font-extrabold text-white hover:text-neutral-300 transition-colors"
                 >
-                  <Phone className="w-4 h-4 text-neutral-400 shrink-0" />
+                  <Phone className="w-4 h-4 text-neutral-400 shrink-0" aria-hidden="true" />
                   <span>{settings.phoneDisplay}</span>
                 </a>
                 <div>
@@ -87,9 +87,9 @@ export const Footer: React.FC<FooterProps> = ({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-300 hover:text-white transition-colors group"
                   >
-                    <MessageCircle className="w-4 h-4 text-[#25D366] shrink-0" />
+                    <MessageCircle className="w-4 h-4 text-[#25D366] shrink-0" aria-hidden="true" />
                     <span>{t.footerWhatsAppLink}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-neutral-500 group-hover:text-white transition-colors" />
+                    <ArrowUpRight className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-colors" aria-hidden="true" />
                   </a>
                 </div>
                 {settings.email && (
@@ -167,15 +167,15 @@ export const Footer: React.FC<FooterProps> = ({
             </ul>
           </div>
 
-          {/* Col 3: Dark Obsidian Framed Corner QR Code (harmonized with black footer) */}
+          {/* Col 3: Dark Obsidian Framed Corner QR Code (exact concentric radii: 16px outer = 10px padding + 6px inner) */}
           <div className="md:col-span-3 flex md:justify-end">
             <button
               type="button"
               onClick={() => setQrExpanded(true)}
-              className="group bg-[#141414] border border-white/15 hover:border-white/40 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3.5 md:flex-col md:items-center md:w-[164px] text-left md:text-center shadow-xl shadow-black/50 active:scale-[0.98] transition-all cursor-pointer"
+              className="group bg-[#141414] border border-white/15 hover:border-white/40 rounded-[16px] p-2.5 flex items-center gap-3.5 md:flex-col md:items-center md:w-[164px] text-left md:text-center transition-colors cursor-pointer"
               title={t.footerQrLabel}
             >
-              <div className="bg-white rounded-xl p-2 shrink-0 ring-1 ring-white/10">
+              <div className="bg-white rounded-[6px] p-2 shrink-0">
                 {qrDataUrl ? (
                   <img
                     src={qrDataUrl}
@@ -185,14 +185,14 @@ export const Footer: React.FC<FooterProps> = ({
                     className="w-[76px] h-[76px] md:w-[104px] md:h-[104px] block"
                   />
                 ) : (
-                  <QrCode className="w-[76px] h-[76px] text-neutral-950" />
+                  <QrCode className="w-[76px] h-[76px] text-neutral-950" aria-hidden="true" />
                 )}
               </div>
-              <div className="md:mt-1">
-                <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-neutral-200 leading-snug">
+              <div className="pr-2 md:pr-0 md:px-1 md:pb-1 md:mt-0.5">
+                <p className="text-[11px] font-semibold text-neutral-200 leading-snug">
                   {t.footerQrLabel}
                 </p>
-                <p className="text-[10px] font-mono text-neutral-500 group-hover:text-neutral-300 transition-colors mt-1">
+                <p className="text-[11px] text-neutral-400 group-hover:text-neutral-200 transition-colors mt-1">
                   {settings.domain}
                 </p>
               </div>
@@ -215,14 +215,17 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
       </div>
 
-      {/* Expanded Dark-Framed QR Modal */}
+      {/* Expanded Dark-Framed QR Modal (exact concentric radii: 16px outer = 12px padding + 4px inner) */}
       {qrExpanded && qrDataUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.footerQrLabel}
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
           onClick={() => setQrExpanded(false)}
         >
           <div
-            className="bg-[#121212] text-white border border-white/15 rounded-2xl p-6 sm:p-8 max-w-xs w-full text-center relative shadow-2xl animate-modal-in"
+            className="bg-[#121212] text-white border border-white/15 rounded-[16px] p-6 sm:p-7 max-w-xs w-full text-center relative shadow-2xl animate-modal-in"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -236,11 +239,11 @@ export const Footer: React.FC<FooterProps> = ({
             <p className="font-display text-sm font-bold uppercase tracking-[0.14em] text-white">
               {settings.businessName}
             </p>
-            <div className="bg-white rounded-xl p-3 inline-block my-5">
-              <img src={qrDataUrl} alt={settings.domain} className="w-52 h-52 block" />
+            <div className="bg-white rounded-[4px] p-3 inline-block my-5">
+              <img src={qrDataUrl} alt={settings.domain} width={208} height={208} className="w-52 h-52 block" />
             </div>
-            <p className="text-xs font-mono font-bold text-neutral-300">{settings.domain}</p>
-            <p className="text-xs text-neutral-500 mt-1">{t.footerQrLabel}</p>
+            <p className="text-xs font-semibold text-neutral-200">{settings.domain}</p>
+            <p className="text-xs text-neutral-400 mt-1">{t.footerQrLabel}</p>
           </div>
         </div>
       )}

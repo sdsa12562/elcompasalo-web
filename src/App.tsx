@@ -503,9 +503,43 @@ export const App: React.FC = () => {
 
       <main className="flex-1">
         {initialLoading ? (
-          <div className="max-w-xl mx-auto px-4 py-24 text-center space-y-4">
-            <div className="w-8 h-8 border-2 border-neutral-300 border-t-neutral-950 rounded-full animate-spin mx-auto" />
-            <p className="text-sm font-medium text-neutral-600">{t.loadingCatalog}</p>
+          <div
+            role="status"
+            aria-label={t.loadingCatalog}
+            className="w-full bg-white"
+          >
+            {/* Layout-matched Hero + Shortcuts + Product Card Skeleton (prevents mobile jumping) */}
+            <div className="bg-[#0a0a0a] min-h-[268px] sm:min-h-[420px] lg:min-h-[490px] flex items-center">
+              <div className="w-full px-5 sm:px-10 lg:px-16 py-7 sm:py-16 space-y-4 max-w-2xl">
+                <div className="h-3 w-24 bg-white/15 animate-pulse" />
+                <div className="h-9 sm:h-12 w-4/5 bg-white/15 animate-pulse" />
+                <div className="h-4 w-2/3 bg-white/10 animate-pulse" />
+                <div className="flex gap-4 pt-2">
+                  <div className="h-10 w-36 bg-white/20 animate-pulse" />
+                  <div className="h-10 w-24 bg-white/10 animate-pulse" />
+                </div>
+              </div>
+            </div>
+            <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-4 pb-10 space-y-6">
+              <div className="grid grid-cols-4 gap-2 sm:gap-3">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-10 border border-neutral-200 bg-neutral-100 animate-pulse" />
+                ))}
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="border border-neutral-200 bg-white overflow-hidden">
+                    <div className="aspect-square bg-neutral-100 animate-pulse" />
+                    <div className="p-3.5 space-y-2">
+                      <div className="h-4 w-4/5 bg-neutral-200 animate-pulse" />
+                      <div className="h-3 w-1/2 bg-neutral-100 animate-pulse" />
+                      <div className="h-4 w-1/3 bg-neutral-200 animate-pulse pt-1" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <span className="sr-only">{t.loadingCatalog}</span>
           </div>
         ) : loadError ? (
           <div className="max-w-lg mx-auto px-5 py-20 text-center space-y-5">

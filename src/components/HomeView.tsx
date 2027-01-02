@@ -198,7 +198,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   aria-selected={isActive}
                   aria-label={`${lang === 'es' ? 'Imagen' : 'Slide'} ${idx + 1}`}
                   onClick={() => setActiveSlide(idx)}
-                  className="py-1.5 cursor-pointer focus:outline-none"
+                  className="py-1.5 cursor-pointer"
                 >
                   <span className="block relative w-8 sm:w-12 h-[2.5px] bg-white/30 overflow-hidden rounded-full">
                     {isActive && (
@@ -295,7 +295,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
-      {/* ==================== 4. TRABAJOS SOBRE PEDIDO (CLEAN, COMPACT, DIRECT) ==================== */}
+      {/* ==================== 4. TRABAJOS SOBRE PEDIDO (CLEAN, DIRECT, NO REDUNDANT EYEBROW) ==================== */}
       <section
         id="sobre-pedido"
         className="border-y border-neutral-200 bg-neutral-50 scroll-mt-20"
@@ -303,10 +303,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-7 sm:py-12">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="max-w-xl">
-              <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-neutral-500">
-                {t.customOrdersEyebrow}
-              </p>
-              <h2 className="mt-1 font-display text-xl sm:text-3xl font-bold tracking-tight text-neutral-950">
+              <h2 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-neutral-950">
                 {t.customOrdersTitle}
               </h2>
               <p className="mt-1.5 text-xs sm:text-sm text-neutral-600 leading-relaxed">
@@ -390,23 +387,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           )
                         )}
                       </div>
-                      <span className="text-[11px] text-neutral-400">{rev.date}</span>
+                      <span className="text-[11px] text-neutral-600 tabular-nums">{rev.date}</span>
                     </div>
 
-                    <p className="mt-2 text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+                    <p className="mt-2 text-xs font-semibold text-neutral-600">
                       {lang === 'en' && rev.productBoughtEn
                         ? rev.productBoughtEn
                         : rev.productBoughtEs}
                     </p>
 
-                    <p className="mt-2 text-sm text-neutral-700 leading-relaxed">
+                    <blockquote className="mt-2 pl-[0.42em] [text-indent:-0.42em] text-sm text-neutral-800 leading-relaxed">
                       “{lang === 'en' && rev.commentEn ? rev.commentEn : rev.commentEs}”
-                    </p>
+                    </blockquote>
                   </div>
 
                   <div className="pt-3 border-t border-neutral-100 flex items-center justify-between text-xs">
                     <span className="font-bold text-neutral-950">{rev.customerName}</span>
-                    <span className="text-neutral-500">{rev.location}</span>
+                    <span className="text-neutral-600">{rev.location}</span>
                   </div>
                 </article>
               ))}
@@ -433,27 +430,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </p>
           </div>
 
-          <div className="lg:col-span-5 grid grid-cols-3 gap-4 border-t lg:border-t-0 lg:border-l border-neutral-200 pt-4 lg:pt-0 lg:pl-8">
-            <div>
-              <p className="font-display text-lg sm:text-2xl font-bold text-neutral-950">
-                {settings.yearsInBusiness}+
-              </p>
-              <p className="text-[10px] text-neutral-500 uppercase tracking-wider mt-0.5">
-                {lang === 'es' ? 'Años' : 'Years'}
-              </p>
-            </div>
-            <div>
-              <p className="font-display text-lg sm:text-2xl font-bold text-neutral-950">50</p>
-              <p className="text-[10px] text-neutral-500 uppercase tracking-wider mt-0.5">
-                {lang === 'es' ? 'Estados' : 'States'}
-              </p>
-            </div>
-            <div>
-              <p className="font-display text-lg sm:text-2xl font-bold text-neutral-950">100%</p>
-              <p className="text-[10px] text-neutral-500 uppercase tracking-wider mt-0.5">
-                {lang === 'es' ? 'Sobre pedido' : 'Custom'}
-              </p>
-            </div>
+          <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-neutral-200 pt-4 lg:pt-0 lg:pl-8 space-y-1.5 text-xs sm:text-sm text-neutral-700">
+            <p className="font-bold text-neutral-950">
+              {lang === 'es' ? settings.locationEs : settings.locationEn}
+            </p>
+            <p>{t.footerAppointment}</p>
+            <p>{t.footerShipping}</p>
           </div>
         </div>
 

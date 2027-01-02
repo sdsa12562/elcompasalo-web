@@ -281,7 +281,7 @@ export const SEED_PRODUCTS: Product[] = [
     descriptionEs:
       'Riendas trenzadas con excelente tacto y resistencia. Variedad de colores en piel y cuero crudo. Selecciona tu color preferido para preguntar disponibilidad.',
     descriptionEn:
-      'Durable braided reins with great balance and feel. Multiple rawhide and leather colorways in stock—select your preferred color before messaging.',
+      'Durable braided reins with great balance and feel. Multiple rawhide and leather colorways in stock; select your preferred color before messaging.',
     priceMode: 'from',
     priceUsd: 55,
     status: 'available',
@@ -689,7 +689,7 @@ export const SEED_REVIEWS: Review[] = [
     commentEs:
       'Fui por unas espuelas y terminé llevándome también 3 collares de piel para mis perros porque tiene muchísima variedad y precios bien accesibles.',
     commentEn:
-      'Went for a pair of spurs and left with 3 leather dog collars too—huge selection and very fair prices.',
+      'Went for a pair of spurs and left with 3 leather dog collars too. Huge selection and very fair prices.',
     date: '2026-12-14',
   },
 ];
@@ -698,8 +698,8 @@ export const SEED_GALLERY: GalleryPhoto[] = [
   {
     id: 'gal-1',
     imageUrl: '/images/caballo-1.jpg',
-    captionEs: 'Montura charra cincelada y cabezada en acción — Provo, Utah',
-    captionEn: 'Hand-tooled Charro saddle and headstall in action — Provo, Utah',
+    captionEs: 'Montura charra cincelada y cabezada en acción, Provo, Utah',
+    captionEn: 'Hand-tooled Charro saddle and headstall in action, Provo, Utah',
     createdAt: '2026-12-15T12:00:00Z',
   },
   {

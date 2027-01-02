@@ -85,7 +85,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           onSelect(product.slug);
         }
       }}
-      className="group cursor-pointer bg-white border border-neutral-200 hover:border-neutral-950 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out flex flex-col overflow-hidden h-full"
+      className="group cursor-pointer bg-white border border-neutral-200 hover:border-neutral-950 transition-colors duration-200 flex flex-col overflow-hidden h-full"
     >
       {/* Square pure-white studio image */}
       <div className="relative aspect-square bg-white overflow-hidden border-b border-neutral-100">
@@ -96,7 +96,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           height={960}
           loading="lazy"
           decoding="async"
-          className={`w-full h-full object-contain p-3 sm:p-4 transition-transform duration-300 group-hover:scale-105 ${
+          className={`w-full h-full object-contain p-3 sm:p-4 transition-transform duration-300 group-hover:scale-[1.03] ${
             isUnavailable ? 'opacity-50 grayscale' : ''
           }`}
         />

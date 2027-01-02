@@ -236,17 +236,18 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
             <input
               type="text"
+              maxLength={100}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t.searchPlaceholder}
-              className="flex-1 min-w-0 px-4 py-2.5 text-sm bg-white border border-neutral-300 rounded-full focus:outline-none focus:border-neutral-950 transition-colors"
+              className="flex-1 min-w-0 px-3.5 py-2.5 text-sm bg-white border border-neutral-300 focus:outline-none focus:border-neutral-950 transition-colors"
             />
             <button
               type="submit"
               aria-label={t.searchBtn}
-              className="w-11 h-11 shrink-0 rounded-xl bg-neutral-950 text-white hover:bg-neutral-800 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+              className="w-11 h-11 shrink-0 bg-neutral-950 text-white hover:bg-neutral-800 transition-colors flex items-center justify-center cursor-pointer"
             >
-              <Search className="w-4.5 h-4.5" />
+              <Search className="w-4.5 h-4.5" aria-hidden="true" />
             </button>
           </form>
         </div>
@@ -399,9 +400,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               onClose();
               onOpenContact();
             }}
-            className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-[0.14em] rounded-full hover:bg-neutral-800 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-[0.14em] hover:bg-neutral-800 transition-colors cursor-pointer"
           >
-            <Phone className="w-3.5 h-3.5" />
+            <Phone className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{t.contactUsBtn}</span>
           </button>
         </div>

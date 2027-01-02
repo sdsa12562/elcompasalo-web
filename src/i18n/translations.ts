@@ -136,7 +136,7 @@ export const TRANSLATIONS = {
     footerQrLabel: 'Escanea para abrir el catálogo',
     footerRights: 'Todos los derechos reservados.',
     whatsappFloatingLabel: 'WhatsApp',
-    dogPromoBadge: 'Collares · Correas · Pecheras',
+    dogPromoBadge: 'Collares, correas y pecheras',
     dogPromoTitle: 'Accesorios para perros en piel',
     dogPromoDesc:
       'Amplia variedad de collares en piel cincelada (más de 1,000 disponibles), correas reforzadas y pecheras para todas las razas.',
@@ -196,7 +196,7 @@ export const TRANSLATIONS = {
     clearFilters: 'Clear filters',
     priceFrom: 'Starting at',
     priceQuote: 'Contact for price',
-    priceDisclaimer: 'Prices in USD — subject to change due to tariffs.',
+    priceDisclaimer: 'Prices in USD, subject to change due to tariffs.',
     statusAvailable: 'Available',
     statusLastOne: 'Last one',
     statusCustom: 'Made to order',
@@ -277,7 +277,7 @@ export const TRANSLATIONS = {
     footerQrLabel: 'Scan to open catalog',
     footerRights: 'All rights reserved.',
     whatsappFloatingLabel: 'WhatsApp',
-    dogPromoBadge: 'Collars · Leashes · Harnesses',
+    dogPromoBadge: 'Collars, leashes & harnesses',
     dogPromoTitle: 'Leather Dog Accessories',
     dogPromoDesc:
       'Wide selection of tooled leather dog collars (1,000+ in stock), heavy-duty leashes, and harnesses for every breed.',

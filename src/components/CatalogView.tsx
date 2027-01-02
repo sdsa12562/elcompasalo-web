@@ -680,7 +680,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                     type="button"
                     aria-pressed={active}
                     onClick={() => handleCategorySwitch(catKey)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-[2px] text-xs font-bold border transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]'
                         : 'bg-white text-neutral-800 border-neutral-300 hover:border-neutral-950'
@@ -702,7 +702,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   type="button"
                   aria-pressed={selectedType === ''}
                   onClick={() => handleSelectType('')}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-[2px] text-xs font-bold border transition-colors cursor-pointer ${
                     selectedType === ''
                       ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]'
                       : 'bg-white text-neutral-800 border-neutral-300 hover:border-neutral-950'
@@ -722,7 +722,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       type="button"
                       aria-pressed={active}
                       onClick={() => handleSelectType(typeLabel)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-[2px] text-xs font-bold border transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#0a0a0a] text-white border-[#0a0a0a]'
                           : 'bg-white text-neutral-800 border-neutral-300 hover:border-neutral-950'
@@ -750,7 +750,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setSelectedSize(active ? '' : canonicalValue)}
-                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-[2px] text-xs font-bold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#0a0a0a] text-white border-[#0a0a0a] ring-2 ring-neutral-950/15'
                             : 'bg-neutral-50 border-neutral-300 text-neutral-800 hover:border-neutral-950'
@@ -778,7 +778,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectType('')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>{translateVariantValue(selectedType, lang)}</span>
                   <X className="w-3 h-3" />
@@ -788,7 +788,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedSize('')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>
                     {sizeLabel}: {translateVariantValue(selectedSize, lang)}
@@ -800,7 +800,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedColor('')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>
                     {colorLabel}: {translateVariantValue(selectedColor, lang)}
@@ -812,7 +812,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedMaterial('')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>{translateVariantValue(selectedMaterial, lang)}</span>
                   <X className="w-3 h-3" />
@@ -822,7 +822,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setPriceBand('all')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>{priceBandLabel[priceBand]}</span>
                   <X className="w-3 h-3" />
@@ -832,7 +832,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setAvailableOnly(false)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] bg-neutral-950 text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>{t.filterAvailableOnly}</span>
                   <X className="w-3 h-3" />
@@ -1084,7 +1084,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         key={typeVal}
                         type="button"
                         onClick={() => handleSelectType(typeVal)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-[2px] text-xs font-bold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-neutral-950 text-white border-neutral-950'
                             : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
@@ -1112,7 +1112,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         key={getCanonicalVariantKey(sz)}
                         type="button"
                         onClick={() => setSelectedSize(active ? '' : canonicalValue)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-[2px] text-xs font-semibold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-neutral-950 text-white border-neutral-950'
                             : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
@@ -1139,7 +1139,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                         key={col}
                         type="button"
                         onClick={() => setSelectedColor(active ? '' : col)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-[2px] text-xs font-semibold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-neutral-950 text-white border-neutral-950'
                             : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
@@ -1164,7 +1164,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       key={mat}
                       type="button"
                       onClick={() => setSelectedMaterial(selectedMaterial === mat ? '' : mat)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-[2px] text-xs font-semibold border transition-colors cursor-pointer ${
                         selectedMaterial === mat
                           ? 'bg-neutral-950 text-white border-neutral-950'
                           : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'
@@ -1189,7 +1189,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                       key={band}
                       type="button"
                       onClick={() => setPriceBand(band)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-[2px] text-xs font-semibold border transition-colors cursor-pointer ${
                         priceBand === band
                           ? 'bg-neutral-950 text-white border-neutral-950'
                           : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950'

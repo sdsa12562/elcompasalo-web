@@ -109,7 +109,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onNavigateHome}
-            className="cursor-pointer hover:opacity-90 transition-opacity focus:outline-none text-left shrink-0"
+            className="cursor-pointer hover:opacity-90 transition-opacity text-left shrink-0"
             aria-label={settings.businessName}
           >
             <BrandLogo settings={settings} variant="light" />
@@ -293,7 +293,7 @@ export const Header: React.FC<HeaderProps> = ({
                             {lang === 'en' && item.nameEn ? item.nameEn : item.nameEs}
                           </p>
                           <div className="flex items-center gap-2 mt-0.5">
-                            <span className="text-[11px] font-mono text-neutral-400">
+                            <span className="text-[11px] font-mono text-neutral-600">
                               {item.sku}
                             </span>
                             {isUnavailable && (

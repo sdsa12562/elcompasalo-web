@@ -774,7 +774,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
               {/* Whole-Item Sold OR Exhausted-Variations Notice + Same-Category Available Alternatives */}
               {isWholeUnavailable && (
                 <div id="sold-alternatives" className="space-y-4 pt-1 scroll-mt-20">
-                  <div className="p-4 bg-red-50 border-l-4 border-red-600 text-sm text-neutral-900 font-medium">
+                  <div className="p-4 bg-red-50/70 border border-red-200 text-sm text-neutral-900 font-medium">
                     {wholeUnavailableNoticeText}
                   </div>
 

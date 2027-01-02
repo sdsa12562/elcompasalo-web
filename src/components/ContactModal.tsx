@@ -218,25 +218,25 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             </a>
           </div>
 
-          <div className="pt-3 border-t border-white/10 space-y-2 text-xs text-neutral-400">
+          <div className="pt-3 border-t border-white/10 space-y-2 text-xs text-neutral-300">
             <div className="flex items-center gap-2">
-              <MapPin className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+              <MapPin className="w-3.5 h-3.5 text-neutral-400 shrink-0" aria-hidden="true" />
               <span>{lang === 'es' ? settings.locationEs : settings.locationEn}</span>
             </div>
             <div className="flex items-center gap-2">
-              <CalendarClock className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+              <CalendarClock className="w-3.5 h-3.5 text-neutral-400 shrink-0" aria-hidden="true" />
               <span>{t.footerAppointment}</span>
             </div>
             <div className="flex items-center gap-2">
-              <Truck className="w-3.5 h-3.5 text-neutral-500 shrink-0" aria-hidden="true" />
+              <Truck className="w-3.5 h-3.5 text-neutral-400 shrink-0" aria-hidden="true" />
               <span>{t.footerShipping}</span>
             </div>
             {settings.email && (
               <div className="flex items-center gap-2">
-                <Mail className="w-3.5 h-3.5 text-neutral-500 shrink-0" aria-hidden="true" />
+                <Mail className="w-3.5 h-3.5 text-neutral-400 shrink-0" aria-hidden="true" />
                 <a
                   href={`mailto:${settings.email.trim()}`}
-                  className="text-neutral-300 hover:text-white underline underline-offset-2"
+                  className="text-neutral-200 hover:text-white underline underline-offset-2"
                 >
                   {settings.email.trim()}
                 </a>

@@ -22,6 +22,9 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       <img
         src={logoSrc}
         alt={settings.businessName}
+        width={48}
+        height={48}
+        decoding="async"
         className={
           compact
             ? 'h-8 w-auto object-contain shrink-0'

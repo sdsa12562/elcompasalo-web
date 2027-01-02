@@ -39,7 +39,7 @@ interface SupabaseCategoryVisibility {
 
 interface RewriterElement {
   setAttribute(name: string, value: string): void;
-  setInnerContent(content: string): void;
+  setInnerContent(content: string, options?: { html?: boolean }): void;
 }
 
 declare class HTMLRewriter {
@@ -61,14 +61,22 @@ function formatUsd(priceMode: string, priceUsd: number | null): string {
   return priceMode === 'from' ? `Desde ${formatted} USD` : `${formatted} USD`;
 }
 
+function sanitizeMetaText(input: string): string {
+  return input.replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function toAbsoluteUrl(urlOrPath: string | undefined, origin: string): string {
-  if (!urlOrPath || urlOrPath.startsWith('data:')) {
+  if (!urlOrPath) {
     return `${origin}/images/hero-ranch.jpg`;
   }
-  if (/^https?:\/\//i.test(urlOrPath)) {
-    return urlOrPath;
+  const trimmed = urlOrPath.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
   }
-  return `${origin}${urlOrPath.startsWith('/') ? '' : '/'}${urlOrPath}`;
+  if (trimmed.startsWith('/')) {
+    return `${origin}${trimmed}`;
+  }
+  return `${origin}/images/hero-ranch.jpg`;
 }
 
 const EDGE_FETCH_TIMEOUT_MS = 4000;
@@ -94,7 +102,7 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
     ? context.params.slug[0]
     : context.params.slug || '';
   const slug = decodeURIComponent(rawSlug).trim();
-  if (!slug) {
+  if (!slug || !/^[a-z0-9][a-z0-9-]{0,119}$/i.test(slug)) {
     return response;
   }
 
@@ -154,9 +162,10 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
     const priceLabel = formatUsd(product.price_mode, product.price_usd);
     const statusPrefix = product.status === 'sold' ? '[VENDIDO] ' : '';
 
-    const pageTitle = `${statusPrefix}${product.name_es} | Horse Accesorios El Compa Salo`;
-    const ogTitle = `${statusPrefix}${product.name_es} — ${priceLabel}`;
-    const cleanDesc = (product.description_es || '').replace(/\s+/g, ' ').trim();
+    const safeName = sanitizeMetaText(product.name_es || '');
+    const pageTitle = `${statusPrefix}${safeName} | Horse Accesorios El Compa Salo`;
+    const ogTitle = `${statusPrefix}${safeName} — ${priceLabel}`;
+    const cleanDesc = sanitizeMetaText(product.description_es || '');
     const ogDescription =
       cleanDesc.length > 155
         ? `${cleanDesc.slice(0, 152)}...`
@@ -167,7 +176,7 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
     const rewritten = new HTMLRewriter()
       .on('title', {
         element(el) {
-          el.setInnerContent(pageTitle);
+          el.setInnerContent(pageTitle, { html: false });
         },
       })
       .on('link[rel="canonical"]', {

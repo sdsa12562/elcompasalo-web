@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { buildCategoryMap } from '../data/categories';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language, Product } from '../types';
 import { CatalogNavOptions, SelectedVariantSummary } from '../utils/contact';
@@ -81,6 +82,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const initialParams = useMemo(() => readUrlFilterParams(), []);
 
   const [search, setSearch] = useState(initialParams.q);
+  const debouncedSearch = useDebouncedValue(search, 150);
   const [selectedType, setSelectedType] = useState(initialParams.tipo);
   const [selectedSize, setSelectedSize] = useState(initialParams.talla);
   const [selectedColor, setSelectedColor] = useState(initialParams.color);
@@ -319,7 +321,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       return { primaryProducts: [], madeToOrderProducts: [], crossCatalogMatchCount: 0 };
     }
 
-    const q = search
+    const q = debouncedSearch
       .trim()
       .toLowerCase()
       .normalize('NFD')
@@ -420,7 +422,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     selectedColor,
     selectedMaterial,
     priceBand,
-    search,
+    debouncedSearch,
     sortBy,
   ]);
 
@@ -605,6 +607,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               ref={searchInputRef}
               id="catalog-search-input"
               type="text"
+              maxLength={100}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.searchPlaceholder}

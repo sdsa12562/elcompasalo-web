@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, Phone, Search, X } from 'lucide-react';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language, Product, SiteSettings } from '../types';
 import { formatPrice } from '../utils/contact';
@@ -41,6 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const t = getT(lang);
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query, 150);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -61,7 +63,7 @@ export const Header: React.FC<HeaderProps> = ({
   }, [searchOpen, onCloseSearch]);
 
   const quickMatches = useMemo(() => {
-    const q = query
+    const q = debouncedQuery
       .trim()
       .toLowerCase()
       .normalize('NFD')
@@ -76,7 +78,7 @@ export const Header: React.FC<HeaderProps> = ({
         return hay.includes(q);
       })
       .slice(0, 5);
-  }, [query, products]);
+  }, [debouncedQuery, products]);
 
   const visibleIds = useMemo(
     () => new Set(categories.filter((c) => c.visible).map((c) => c.id)),
@@ -225,6 +227,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ref={inputRef}
                   id="header-search-input"
                   type="text"
+                  maxLength={100}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t.searchPlaceholder}

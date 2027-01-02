@@ -126,6 +126,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <img
                   src={src}
                   alt={`${settings.businessName} ${idx + 1}`}
+                  width={1344}
+                  height={756}
+                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={idx === 0 ? 'high' : 'auto'}
+                  decoding="async"
                   className={`w-full h-full object-cover object-center grayscale-[65%] contrast-[1.08] brightness-[0.68] ${
                     isActive ? 'animate-hero-zoom' : ''
                   }`}

@@ -44,6 +44,24 @@ export function formatPrice(product: Product, lang: Language): string {
 }
 
 /**
+ * Strict URL allowlist: permits only http:// or https:// URLs (blocks javascript:, data:, vbscript:).
+ */
+export function sanitizeHttpUrl(rawUrl: string | undefined): string {
+  if (!rawUrl) return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Preserves the buyer's requested size & finish in shared URLs — including
  * missing or sold-out requested values — until the buyer deliberately picks another.
  */
@@ -53,11 +71,9 @@ export function getProductShareUrl(
   selection?: SelectedVariantSummary
 ): string {
   const origin =
-    typeof window !== 'undefined' &&
-    window.location.hostname !== 'localhost' &&
-    window.location.hostname !== '127.0.0.1'
+    typeof window !== 'undefined' && window.location.protocol === 'https:'
       ? window.location.origin
-      : `https://${settings.domain}`;
+      : `https://${settings.domain.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
   const params = new URLSearchParams();
   const sizeParam = selection?.size || selection?.unavailableSize;
   const colorParam = selection?.color || selection?.unavailableColor;

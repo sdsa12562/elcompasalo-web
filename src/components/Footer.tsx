@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import { ArrowUpRight, Mail, MapPin, MessageCircle, Phone, QrCode, X } from 'lucide-react';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language, SiteSettings } from '../types';
-import { buildGeneralWhatsAppMessage, buildTelHref, buildWhatsAppHref } from '../utils/contact';
+import {
+  buildGeneralWhatsAppMessage,
+  buildTelHref,
+  buildWhatsAppHref,
+  sanitizeHttpUrl,
+} from '../utils/contact';
 
 interface FooterProps {
   lang: Language;
@@ -24,16 +28,28 @@ export const Footer: React.FC<FooterProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrExpanded, setQrExpanded] = useState(false);
 
-  const siteUrl = `https://${settings.domain}`;
+  const siteUrl = `https://${settings.domain.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  const safeFacebookUrl = sanitizeHttpUrl(settings.facebookUrl);
+  const safeInstagramUrl = sanitizeHttpUrl(settings.instagramUrl);
+  const safeTiktokUrl = sanitizeHttpUrl(settings.tiktokUrl);
 
   useEffect(() => {
-    QRCode.toDataURL(siteUrl, {
-      width: 320,
-      margin: 1,
-      color: { dark: '#0a0a0a', light: '#ffffff' },
-    })
-      .then(setQrDataUrl)
+    let active = true;
+    import('qrcode')
+      .then((mod) =>
+        mod.default.toDataURL(siteUrl, {
+          width: 320,
+          margin: 1,
+          color: { dark: '#0a0a0a', light: '#ffffff' },
+        })
+      )
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [siteUrl]);
 
   return (
@@ -90,12 +106,12 @@ export const Footer: React.FC<FooterProps> = ({
               </div>
             </div>
 
-            {/* Optional social links once created */}
-            {(settings.facebookUrl || settings.instagramUrl || settings.tiktokUrl) && (
+            {/* Optional social links once created (strictly sanitized http/https URLs) */}
+            {(safeFacebookUrl || safeInstagramUrl || safeTiktokUrl) && (
               <div className="flex flex-wrap gap-4 pt-2 text-xs font-bold uppercase tracking-wider text-neutral-300">
-                {settings.facebookUrl && (
+                {safeFacebookUrl && (
                   <a
-                    href={settings.facebookUrl}
+                    href={safeFacebookUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hover:text-white underline underline-offset-4"
@@ -103,9 +119,9 @@ export const Footer: React.FC<FooterProps> = ({
                     Facebook
                   </a>
                 )}
-                {settings.instagramUrl && (
+                {safeInstagramUrl && (
                   <a
-                    href={settings.instagramUrl}
+                    href={safeInstagramUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hover:text-white underline underline-offset-4"
@@ -113,9 +129,9 @@ export const Footer: React.FC<FooterProps> = ({
                     Instagram
                   </a>
                 )}
-                {settings.tiktokUrl && (
+                {safeTiktokUrl && (
                   <a
-                    href={settings.tiktokUrl}
+                    href={safeTiktokUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hover:text-white underline underline-offset-4"
@@ -164,6 +180,8 @@ export const Footer: React.FC<FooterProps> = ({
                   <img
                     src={qrDataUrl}
                     alt={`QR ${settings.domain}`}
+                    width={104}
+                    height={104}
                     className="w-[76px] h-[76px] md:w-[104px] md:h-[104px] block"
                   />
                 ) : (

@@ -1,9 +1,44 @@
 -- ============================================================================
 -- Horse Accesorios El Compa Salo — Supabase Free Tier Schema ($0/mes)
 -- Copia y pega este archivo completo en Supabase -> SQL Editor -> Run
--- Soporta: Productos con variaciones, Categorías dinámicas (con 14 base),
--- Portada (Hero), Galería de Caballos, Reseñas y Configuración del sitio.
+-- Seguridad reforzada: RLS estricto con tabla privada admin_users + is_admin(),
+-- bucket público de solo lectura con límite de 2 MB y SKU único normalizado.
 -- ============================================================================
+
+-- 0. Tabla privada de Administradores Autorizados (nunca legible públicamente)
+--    Después de crear el usuario en Authentication -> Users, regístralo aquí:
+--    insert into public.admin_users (user_id)
+--    select id from auth.users where email = 'admin@elcompasalo.com'
+--    on conflict (user_id) do nothing;
+create table if not exists public.admin_users (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+alter table public.admin_users enable row level security;
+
+drop policy if exists "Admin read own membership" on public.admin_users;
+create policy "Admin read own membership"
+  on public.admin_users
+  for select
+  using (auth.uid() = user_id);
+
+-- Función segura para validar privilegios de administrador en todas las tablas y storage
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select auth.uid() is not null
+    and exists (
+      select 1 from public.admin_users where user_id = auth.uid()
+    );
+$$;
+
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
 
 -- 1. Tabla de Categorías Dinámicas (crea, renombra, reordena u oculta desde /admin)
 create table if not exists public.categories (
@@ -83,12 +118,12 @@ create index if not exists idx_products_slug on public.products (slug);
 create index if not exists idx_products_created_at on public.products (created_at desc);
 create unique index if not exists idx_products_sku_unique on public.products (upper(trim(sku)));
 
--- 3. Tabla de Reseñas de Clientes
+-- 3. Tabla de Reseñas de Clientes (solo reseñas públicas aprobadas)
 create table if not exists public.reviews (
   id text primary key,
   customer_name text not null,
   location text not null,
-  rating integer not null default 5,
+  rating integer not null default 5 check (rating >= 1 and rating <= 5),
   product_bought_es text not null,
   product_bought_en text,
   comment_es text not null,
@@ -105,7 +140,7 @@ create table if not exists public.gallery_photos (
   created_at timestamptz not null default now()
 );
 
--- 5. Configuración del Sitio (Teléfono, Redes, Logo, Fotos de Portada/Hero, Venmo)
+-- 5. Configuración Pública del Sitio (Teléfono público, Redes, Logo, Fotos de Portada)
 create table if not exists public.site_settings (
   id integer primary key check (id = 1),
   data jsonb not null default '{}'::jsonb,
@@ -113,9 +148,10 @@ create table if not exists public.site_settings (
 );
 
 -- ============================================================================
--- Seguridad (Row Level Security):
---   * Cualquier visitante (y las vistas previas de Facebook/WhatsApp) puede VER.
---   * SOLO el administrador autenticado puede crear, editar o borrar.
+-- Seguridad (Row Level Security + Privilegios mínimos):
+--   * Visitantes anónimos: SOLO lectura en catálogo público; CERO lectura en admin_users;
+--     CERO INSERT/UPDATE/DELETE en ninguna tabla.
+--   * Escritura: EXCLUSIVAMENTE usuarios registrados en public.admin_users via public.is_admin().
 -- ============================================================================
 
 alter table public.categories enable row level security;
@@ -124,7 +160,10 @@ alter table public.reviews enable row level security;
 alter table public.gallery_photos enable row level security;
 alter table public.site_settings enable row level security;
 
--- Lectura pública (idempotente)
+revoke insert, update, delete on public.categories, public.products, public.reviews, public.gallery_photos, public.site_settings, public.admin_users from anon;
+revoke select on public.admin_users from anon;
+
+-- Lectura pública del catálogo (idempotente)
 drop policy if exists "Public read categories" on public.categories;
 create policy "Public read categories" on public.categories for select using (true);
 
@@ -140,35 +179,36 @@ create policy "Public read gallery" on public.gallery_photos for select using (t
 drop policy if exists "Public read settings" on public.site_settings;
 create policy "Public read settings" on public.site_settings for select using (true);
 
--- Escritura solo para usuario autenticado (Admin)
+-- Escritura estricta: SOLO administradores registrados en public.admin_users
 drop policy if exists "Admin write categories" on public.categories;
 create policy "Admin write categories" on public.categories for all
-  using (auth.role() = 'authenticated')
-  with check (auth.role() = 'authenticated');
+  using (public.is_admin())
+  with check (public.is_admin());
 
 drop policy if exists "Admin write products" on public.products;
 create policy "Admin write products" on public.products for all
-  using (auth.role() = 'authenticated')
-  with check (auth.role() = 'authenticated');
+  using (public.is_admin())
+  with check (public.is_admin());
 
 drop policy if exists "Admin write reviews" on public.reviews;
 create policy "Admin write reviews" on public.reviews for all
-  using (auth.role() = 'authenticated')
-  with check (auth.role() = 'authenticated');
+  using (public.is_admin())
+  with check (public.is_admin());
 
 drop policy if exists "Admin write gallery" on public.gallery_photos;
 create policy "Admin write gallery" on public.gallery_photos for all
-  using (auth.role() = 'authenticated')
-  with check (auth.role() = 'authenticated');
+  using (public.is_admin())
+  with check (public.is_admin());
 
 drop policy if exists "Admin write settings" on public.site_settings;
 create policy "Admin write settings" on public.site_settings for all
-  using (auth.role() = 'authenticated')
-  with check (auth.role() = 'authenticated');
+  using (public.is_admin())
+  with check (public.is_admin());
 
 -- ============================================================================
 -- Bucket de Almacenamiento para Fotos (1 GB gratis = ~8,000 fotos comprimidas)
--- Límite de 2 MB por foto y solo tipos de imagen permitidos
+-- Solo lectura pública; subida/actualización/borrado restringidos a public.is_admin()
+-- Límite de 2 MB por foto y solo tipos de imagen seguros (sin SVG ni HTML)
 -- ============================================================================
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
@@ -190,14 +230,15 @@ create policy "Public view catalog images"
 drop policy if exists "Admin upload catalog images" on storage.objects;
 create policy "Admin upload catalog images"
   on storage.objects for insert
-  with check (bucket_id = 'catalog-images' and auth.role() = 'authenticated');
+  with check (bucket_id = 'catalog-images' and public.is_admin());
 
 drop policy if exists "Admin update catalog images" on storage.objects;
 create policy "Admin update catalog images"
   on storage.objects for update
-  using (bucket_id = 'catalog-images' and auth.role() = 'authenticated');
+  using (bucket_id = 'catalog-images' and public.is_admin())
+  with check (bucket_id = 'catalog-images' and public.is_admin());
 
 drop policy if exists "Admin delete catalog images" on storage.objects;
 create policy "Admin delete catalog images"
   on storage.objects for delete
-  using (bucket_id = 'catalog-images' and auth.role() = 'authenticated');
+  using (bucket_id = 'catalog-images' and public.is_admin());

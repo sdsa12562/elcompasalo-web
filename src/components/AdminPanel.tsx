@@ -67,6 +67,7 @@ import {
   generateUniqueSku,
   generateUniqueSlug,
   getProductShareUrl,
+  sanitizeHttpUrl,
   slugify,
 } from '../utils/contact';
 import {
@@ -161,6 +162,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [failedLoginCount, setFailedLoginCount] = useState(0);
+  const [loginLockoutUntil, setLoginLockoutUntil] = useState<number>(0);
 
   const [tab, setTab] = useState<AdminTab>('productos');
   const [searchQuery, setSearchQuery] = useState('');
@@ -309,13 +312,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const now = Date.now();
+    if (loginLockoutUntil > now) {
+      const secs = Math.ceil((loginLockoutUntil - now) / 1000);
+      setAuthError(`Demasiados intentos fallidos. Espera ${secs} segundos antes de reintentar.`);
+      return;
+    }
     setAuthError('');
     setAuthLoading(true);
     try {
       await signInAdmin({ email: authEmail, password: authPassword });
+      setFailedLoginCount(0);
+      setLoginLockoutUntil(0);
       setAuthenticated(true);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Error al iniciar sesión');
+      const nextCount = failedLoginCount + 1;
+      setFailedLoginCount(nextCount);
+      if (nextCount >= 5) {
+        setLoginLockoutUntil(Date.now() + 30000);
+        setAuthError('Demasiados intentos fallidos. Espera 30 segundos antes de intentar de nuevo.');
+      } else {
+        setAuthError(err instanceof Error ? err.message : 'Credenciales incorrectas.');
+      }
     } finally {
       setAuthLoading(false);
     }
@@ -839,9 +857,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    const urlFields: [string, string][] = [
+      ['Facebook', settingsDraft.facebookUrl],
+      ['Instagram', settingsDraft.instagramUrl],
+      ['TikTok', settingsDraft.tiktokUrl],
+    ];
+    for (const [label, raw] of urlFields) {
+      if (raw.trim() && !sanitizeHttpUrl(raw)) {
+        alert(`El enlace de ${label} debe comenzar con https:// o http://`);
+        return;
+      }
+    }
     setSavingSettings(true);
     try {
-      await saveSiteSettings(settingsDraft);
+      const cleaned: SiteSettings = {
+        ...settingsDraft,
+        facebookUrl: sanitizeHttpUrl(settingsDraft.facebookUrl),
+        instagramUrl: sanitizeHttpUrl(settingsDraft.instagramUrl),
+        tiktokUrl: sanitizeHttpUrl(settingsDraft.tiktokUrl),
+        email: settingsDraft.email.trim(),
+        venmoHandle: '',
+      };
+      await saveSiteSettings(cleaned);
       await onRefreshData();
       showToast('Ajustes guardados');
     } catch (err) {
@@ -1103,6 +1140,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
+                  maxLength={100}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar por nombre o código"
@@ -1388,6 +1426,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <input
                   type="text"
                   required
+                  maxLength={60}
                   value={newCatNameEs}
                   onChange={(e) => setNewCatNameEs(e.target.value)}
                   placeholder="Nombre en Español (ej. Sogas)"
@@ -1395,6 +1434,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 />
                 <input
                   type="text"
+                  maxLength={60}
                   value={newCatNameEn}
                   onChange={(e) => setNewCatNameEn(e.target.value)}
                   placeholder="Nombre en Inglés (ej. Ropes)"
@@ -1707,6 +1747,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <textarea
                   required
                   rows={2}
+                  maxLength={600}
                   value={revComment}
                   onChange={(e) => setRevComment(e.target.value)}
                   placeholder="Escribe el comentario del cliente..."
@@ -1911,24 +1952,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-bold uppercase text-neutral-600 mb-1">
-                      Usuario de Venmo (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={settingsDraft.venmoHandle}
-                      onChange={(e) =>
-                        setSettingsDraft({ ...settingsDraft, venmoHandle: e.target.value })
-                      }
-                      placeholder="@elcompasalo"
-                      className="w-full p-2.5 text-sm border border-neutral-300"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase text-neutral-600 mb-1">
                       Correo electrónico público (opcional)
                     </label>
                     <input
                       type="email"
+                      maxLength={120}
                       value={settingsDraft.email}
                       onChange={(e) =>
                         setSettingsDraft({ ...settingsDraft, email: e.target.value })
@@ -2157,6 +2185,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     ref={skuInputRef}
                     type="text"
                     required
+                    maxLength={32}
                     value={editingProduct.sku}
                     onChange={(e) => {
                       setSkuManuallyEdited(true);
@@ -2177,6 +2206,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <input
                     type="text"
                     required
+                    maxLength={140}
                     value={editingProduct.nameEs}
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, nameEs: e.target.value })
@@ -2195,6 +2225,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </label>
                   <input
                     type="text"
+                    maxLength={100}
                     value={editingProduct.subtitleEs || ''}
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, subtitleEs: e.target.value })
@@ -2311,6 +2342,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <textarea
                   rows={3}
                   required
+                  maxLength={2000}
                   value={editingProduct.descriptionEs}
                   onChange={(e) =>
                     setEditingProduct({ ...editingProduct, descriptionEs: e.target.value })

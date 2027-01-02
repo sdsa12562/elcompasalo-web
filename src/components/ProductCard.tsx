@@ -92,7 +92,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <img
           src={mainImage}
           alt={title}
+          width={960}
+          height={960}
           loading="lazy"
+          decoding="async"
           className={`w-full h-full object-contain p-3 sm:p-4 transition-transform duration-300 group-hover:scale-105 ${
             isUnavailable ? 'opacity-50 grayscale' : ''
           }`}

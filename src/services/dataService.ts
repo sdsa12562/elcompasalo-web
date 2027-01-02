@@ -65,6 +65,20 @@ const LS_KEYS = {
 
 const DEFAULT_LOCAL_PIN = '2026';
 
+// Explicit public column lists — never rely on select('*') so private fields never leak accidentally
+const PRODUCT_COLUMNS =
+  'id,slug,sku,category_id,sub_category,subtitle_es,subtitle_en,name_es,name_en,description_es,description_en,price_mode,price_usd,status,featured,adult_only,customizable,images,specs,variations,created_at,updated_at';
+const CATEGORY_COLUMNS =
+  'id,name_es,name_en,description_es,description_en,group_type,adult_only,search_aliases,cover_image,sort_order,visible';
+const REVIEW_COLUMNS =
+  'id,customer_name,location,rating,product_bought_es,product_bought_en,comment_es,comment_en,date';
+const GALLERY_COLUMNS = 'id,image_url,caption_es,caption_en,created_at';
+const SETTINGS_COLUMNS = 'data';
+
+function logInternalError(context: string, error: { code?: string; message?: string }): void {
+  console.error(`[dataService:${context}]`, error.code || 'ERR', error.message || 'unknown');
+}
+
 function readLocal<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -84,6 +98,29 @@ function writeLocal<T>(key: string, value: T): void {
       'El almacenamiento local del navegador está lleno. Conecta Supabase gratis para subir miles de fotos.'
     );
   }
+}
+
+/** Strips any unrendered/private fields (such as deprecated venmoHandle) from public settings */
+function sanitizePublicSettings(raw?: Partial<SiteSettings>): SiteSettings {
+  return {
+    businessName: raw?.businessName || DEFAULT_SETTINGS.businessName,
+    domain: raw?.domain || DEFAULT_SETTINGS.domain,
+    phoneDisplay: raw?.phoneDisplay || DEFAULT_SETTINGS.phoneDisplay,
+    phoneRaw: raw?.phoneRaw || DEFAULT_SETTINGS.phoneRaw,
+    locationEs: raw?.locationEs || DEFAULT_SETTINGS.locationEs,
+    locationEn: raw?.locationEn || DEFAULT_SETTINGS.locationEn,
+    facebookUrl: raw?.facebookUrl || '',
+    instagramUrl: raw?.instagramUrl || '',
+    tiktokUrl: raw?.tiktokUrl || '',
+    email: raw?.email || '',
+    venmoHandle: '',
+    customLogoUrl: raw?.customLogoUrl || '',
+    yearsInBusiness: raw?.yearsInBusiness || DEFAULT_SETTINGS.yearsInBusiness,
+    heroImages:
+      Array.isArray(raw?.heroImages) && raw.heroImages.length > 0
+        ? raw.heroImages
+        : DEFAULT_SETTINGS.heroImages,
+  };
 }
 
 // ---------- Mappers for Supabase snake_case <-> camelCase ----------
@@ -255,12 +292,11 @@ async function ensureCloudDefaultCategoriesSeeded(
   client: CloudClientLike,
   skipId?: string
 ): Promise<void> {
-  const { data: existingRows, error: readErr } = await client
-    .from('categories')
-    .select('id');
+  const { data: existingRows, error: readErr } = await client.from('categories').select('id');
 
   if (readErr) {
-    throw new Error(`No se pudieron leer las categorías en la nube: ${readErr.message}`);
+    logInternalError('readCategoriesForSeed', readErr);
+    throw new Error('No se pudieron verificar las categorías en la nube. Intenta de nuevo.');
   }
 
   const existingIds = new Set(((existingRows || []) as { id: string }[]).map((r) => r.id));
@@ -275,7 +311,8 @@ async function ensureCloudDefaultCategoriesSeeded(
     .upsert(missingDefaults.map(toDbCategory), { onConflict: 'id', ignoreDuplicates: true });
 
   if (seedErr) {
-    throw new Error(`No se pudieron inicializar las categorías base: ${seedErr.message}`);
+    logInternalError('seedDefaultCategories', seedErr);
+    throw new Error('No se pudieron inicializar las categorías base. Verifica tu sesión e intenta de nuevo.');
   }
 }
 
@@ -283,11 +320,7 @@ export function createDataService(client: CloudClientLike | null) {
   // ---------- Public Read API ----------
   async function fetchAllData(): Promise<CatalogDataset> {
     if (!client) {
-      // Strictly local Demo Mode (before Supabase is linked)
-      const settings: SiteSettings = {
-        ...DEFAULT_SETTINGS,
-        ...readLocal<Partial<SiteSettings>>(LS_KEYS.settings, {}),
-      };
+      const settings = sanitizePublicSettings(readLocal<Partial<SiteSettings>>(LS_KEYS.settings, {}));
       const categories = [...readLocal<Category[]>(LS_KEYS.categories, DEFAULT_CATEGORIES)].sort(
         (a, b) => a.sortOrder - b.sortOrder
       );
@@ -301,29 +334,28 @@ export function createDataService(client: CloudClientLike | null) {
       };
     }
 
-    // Live Cloud Mode: NEVER inject fake demo products, reviews, or gallery items!
+    // Live Cloud Mode: explicit columns only, NEVER inject fake demo items, NEVER leak raw DB errors
     const [prodRes, catRes, revRes, galRes, setRes] = await Promise.all([
-      client.from('products').select('*').order('created_at', { ascending: false }),
-      client.from('categories').select('*').order('sort_order', { ascending: true }),
-      client.from('reviews').select('*').order('date', { ascending: false }),
-      client.from('gallery_photos').select('*').order('created_at', { ascending: false }),
-      client.from('site_settings').select('*').eq('id', 1).maybeSingle(),
+      client.from('products').select(PRODUCT_COLUMNS).order('created_at', { ascending: false }),
+      client.from('categories').select(CATEGORY_COLUMNS).order('sort_order', { ascending: true }),
+      client.from('reviews').select(REVIEW_COLUMNS).order('date', { ascending: false }),
+      client.from('gallery_photos').select(GALLERY_COLUMNS).order('created_at', { ascending: false }),
+      client.from('site_settings').select(SETTINGS_COLUMNS).eq('id', 1).maybeSingle(),
     ]);
 
     const firstError =
       prodRes.error || catRes.error || revRes.error || galRes.error || setRes.error;
     if (firstError) {
-      throw new Error(firstError.message || 'No se pudo conectar con la base de datos.');
+      logInternalError('fetchAllData', firstError);
+      throw new Error('No se pudo conectar con el catálogo en este momento. Intenta de nuevo.');
     }
 
-    const settings: SiteSettings = setRes.data
-      ? { ...DEFAULT_SETTINGS, ...((setRes.data as { data?: Partial<SiteSettings> }).data || {}) }
-      : { ...DEFAULT_SETTINGS };
+    const settings = sanitizePublicSettings(
+      setRes.data ? (setRes.data as { data?: Partial<SiteSettings> }).data : undefined
+    );
 
     const products = ((prodRes.data || []) as DbProductRow[]).map(fromDbProduct);
 
-    // If categories table is empty on a fresh DB, present all 14 defaults cleanly.
-    // If partially populated (e.g. legacy DB before seed), merge missing defaults cleanly on read too.
     const dbCategories = ((catRes.data || []) as DbCategoryRow[]).map(fromDbCategory);
     let categories: Category[];
     if (dbCategories.length === 0) {
@@ -357,7 +389,7 @@ export function createDataService(client: CloudClientLike | null) {
     return { products, categories, reviews, gallery, settings };
   }
 
-  // ---------- Admin Auth ----------
+  // ---------- Admin Auth (server-verified against auth.users + public.admin_users) ----------
   async function checkAdminSession(): Promise<{ authenticated: boolean; email?: string }> {
     if (!client) {
       return {
@@ -366,12 +398,23 @@ export function createDataService(client: CloudClientLike | null) {
       };
     }
     const { data, error } = await client.auth.getSession();
-    if (error) {
+    if (error || !data.session?.user) {
       return { authenticated: false };
     }
+    // Verify this authenticated user is explicitly registered in public.admin_users
+    const { data: adminRow, error: adminErr } = await client
+      .from('admin_users')
+      .select('user_id')
+      .eq('user_id', data.session.user.id)
+      .maybeSingle();
+
+    if (adminErr || !adminRow) {
+      return { authenticated: false };
+    }
+
     return {
-      authenticated: Boolean(data.session),
-      email: data.session?.user?.email,
+      authenticated: true,
+      email: data.session.user.email,
     };
   }
 
@@ -379,20 +422,34 @@ export function createDataService(client: CloudClientLike | null) {
     if (!client) {
       const savedPin = localStorage.getItem(LS_KEYS.localPin) || DEFAULT_LOCAL_PIN;
       if (credentials.password.trim() !== savedPin) {
-        throw new Error('PIN incorrecto. (PIN inicial de prueba: 2026)');
+        throw new Error('Credenciales incorrectas. Verifica e intenta de nuevo.');
       }
       sessionStorage.setItem('ecs_local_auth', '1');
       return;
     }
     if (!credentials.email) {
-      throw new Error('Ingresa tu correo electrónico.');
+      throw new Error('Ingresa tu correo electrónico y contraseña.');
     }
-    const { error } = await client.auth.signInWithPassword({
+    const { data, error } = await client.auth.signInWithPassword({
       email: credentials.email.trim(),
       password: credentials.password,
     });
-    if (error) {
-      throw new Error('Correo o contraseña incorrectos.');
+    if (error || !data.user) {
+      if (error) logInternalError('signInAdmin', error);
+      throw new Error('Credenciales incorrectas. Verifica e intenta de nuevo.');
+    }
+
+    // Verify admin allowlist membership; sign out immediately if not authorized (prevents enumeration)
+    const { data: adminRow, error: adminErr } = await client
+      .from('admin_users')
+      .select('user_id')
+      .eq('user_id', data.user.id)
+      .maybeSingle();
+
+    if (adminErr || !adminRow) {
+      if (adminErr) logInternalError('verifyAdminAllowlist', adminErr);
+      await client.auth.signOut().catch(() => {});
+      throw new Error('Credenciales incorrectas. Verifica e intenta de nuevo.');
     }
   }
 
@@ -402,25 +459,32 @@ export function createDataService(client: CloudClientLike | null) {
       return;
     }
     const { error } = await client.auth.signOut();
-    if (error) throw new Error(error.message);
+    if (error) {
+      logInternalError('signOutAdmin', error);
+      throw new Error('No se pudo cerrar sesión. Intenta de nuevo.');
+    }
   }
 
-  // ---------- Image Upload (Auto-compressed on Phone/PC) ----------
+  // ---------- Image Upload (Validated & Auto-compressed) ----------
   async function uploadProductImage(file: File, folder = 'products'): Promise<string> {
+    const safeFolder = ['products', 'hero', 'gallery', 'branding'].includes(folder)
+      ? folder
+      : 'products';
     const { blob, dataUrl } = await compressImageFile(file, 1280, 0.82);
 
     if (!client) {
       return dataUrl;
     }
 
-    const fileName = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    const fileName = `${safeFolder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     const { error } = await client.storage.from('catalog-images').upload(fileName, blob, {
       contentType: 'image/jpeg',
       upsert: false,
     });
 
     if (error) {
-      throw new Error(`No se pudo subir la imagen: ${error.message}`);
+      logInternalError('uploadProductImage', error);
+      throw new Error('No se pudo subir la imagen. Verifica tu conexión e intenta de nuevo.');
     }
 
     const { data } = client.storage.from('catalog-images').getPublicUrl(fileName);
@@ -456,12 +520,13 @@ export function createDataService(client: CloudClientLike | null) {
 
     const { error } = await client.from('products').upsert(toDbProduct(updated));
     if (error) {
-      if (error.message.toLowerCase().includes('sku') || error.code === '23505') {
+      logInternalError('saveProduct', error);
+      if (error.message?.toLowerCase().includes('sku') || error.code === '23505') {
         throw new Error(
-          `El código ${normalizedSku} o enlace ya existe en la base de datos. Usa un código único.`
+          `El código ${normalizedSku} o enlace ya existe. Usa un código único.`
         );
       }
-      throw new Error(`No se pudo guardar el producto: ${error.message}`);
+      throw new Error('No se pudo guardar el producto. Verifica tu conexión o sesión e intenta de nuevo.');
     }
     return updated;
   }
@@ -476,10 +541,13 @@ export function createDataService(client: CloudClientLike | null) {
       return;
     }
     const { error } = await client.from('products').delete().eq('id', productId);
-    if (error) throw new Error(`No se pudo eliminar el producto: ${error.message}`);
+    if (error) {
+      logInternalError('deleteProduct', error);
+      throw new Error('No se pudo eliminar el producto. Intenta de nuevo.');
+    }
   }
 
-  // ---------- Category CRUD (preserves all 14+ categories on partial/first cloud mutation!) ----------
+  // ---------- Category CRUD ----------
   async function saveCategories(categories: Category[]): Promise<Category[]> {
     const providedIds = new Set(categories.map((c) => c.id));
     const missingDefaults = DEFAULT_CATEGORIES.filter((d) => !providedIds.has(d.id));
@@ -496,7 +564,10 @@ export function createDataService(client: CloudClientLike | null) {
     await ensureCloudDefaultCategoriesSeeded(client);
     const rows = normalized.map(toDbCategory);
     const { error } = await client.from('categories').upsert(rows);
-    if (error) throw new Error(`No se pudieron guardar las categorías: ${error.message}`);
+    if (error) {
+      logInternalError('saveCategories', error);
+      throw new Error('No se pudo guardar el orden de categorías. Intenta de nuevo.');
+    }
     return normalized;
   }
 
@@ -510,11 +581,13 @@ export function createDataService(client: CloudClientLike | null) {
       return category;
     }
 
-    // Seed all missing default categories first (ignoring duplicates so custom names/visibility stay intact)
     await ensureCloudDefaultCategoriesSeeded(client, category.id);
 
     const { error } = await client.from('categories').upsert(toDbCategory(category));
-    if (error) throw new Error(`No se pudo guardar la categoría: ${error.message}`);
+    if (error) {
+      logInternalError('saveCategory', error);
+      throw new Error('No se pudo guardar la categoría. Intenta de nuevo.');
+    }
     return category;
   }
 
@@ -539,7 +612,10 @@ export function createDataService(client: CloudClientLike | null) {
       comment_en: review.commentEn ?? null,
       date: review.date,
     });
-    if (error) throw new Error(`No se pudo guardar la reseña: ${error.message}`);
+    if (error) {
+      logInternalError('saveReview', error);
+      throw new Error('No se pudo guardar la opinión. Intenta de nuevo.');
+    }
     return review;
   }
 
@@ -553,7 +629,10 @@ export function createDataService(client: CloudClientLike | null) {
       return;
     }
     const { error } = await client.from('reviews').delete().eq('id', reviewId);
-    if (error) throw new Error(`No se pudo eliminar la reseña: ${error.message}`);
+    if (error) {
+      logInternalError('deleteReview', error);
+      throw new Error('No se pudo eliminar la opinión. Intenta de nuevo.');
+    }
   }
 
   // ---------- Gallery CRUD ----------
@@ -570,7 +649,10 @@ export function createDataService(client: CloudClientLike | null) {
       caption_en: photo.captionEn ?? null,
       created_at: photo.createdAt,
     });
-    if (error) throw new Error(`No se pudo guardar la foto: ${error.message}`);
+    if (error) {
+      logInternalError('saveGalleryPhoto', error);
+      throw new Error('No se pudo guardar la foto en la galería. Intenta de nuevo.');
+    }
     return photo;
   }
 
@@ -584,22 +666,29 @@ export function createDataService(client: CloudClientLike | null) {
       return;
     }
     const { error } = await client.from('gallery_photos').delete().eq('id', photoId);
-    if (error) throw new Error(`No se pudo eliminar la foto: ${error.message}`);
+    if (error) {
+      logInternalError('deleteGalleryPhoto', error);
+      throw new Error('No se pudo eliminar la foto. Intenta de nuevo.');
+    }
   }
 
   // ---------- Site Settings ----------
   async function saveSiteSettings(settings: SiteSettings): Promise<SiteSettings> {
+    const clean = sanitizePublicSettings(settings);
     if (!client) {
-      writeLocal(LS_KEYS.settings, settings);
-      return settings;
+      writeLocal(LS_KEYS.settings, clean);
+      return clean;
     }
     const { error } = await client.from('site_settings').upsert({
       id: 1,
-      data: settings,
+      data: clean,
       updated_at: new Date().toISOString(),
     });
-    if (error) throw new Error(`No se pudieron guardar los ajustes: ${error.message}`);
-    return settings;
+    if (error) {
+      logInternalError('saveSiteSettings', error);
+      throw new Error('No se pudieron guardar los ajustes. Intenta de nuevo.');
+    }
+    return clean;
   }
 
   return {

@@ -192,6 +192,11 @@ export const PoliciesView: React.FC<PoliciesViewProps> = ({
                   ? 'When you call, text (SMS), or message us on WhatsApp, your contact details are used solely to answer your inquiry, schedule appointments, or coordinate shipping — we never sell or rent customer information.'
                   : 'Cuando llamas, envías SMS o escribes por WhatsApp, tu información se usa únicamente para responder tu consulta, agendar citas o coordinar envíos; jamás vendemos ni compartimos datos de clientes.'}
               </li>
+              <li>
+                {isEn
+                  ? 'Standard web font delivery (Google Fonts) and external links you choose to open (WhatsApp, SMS, phone, or social pages) operate under those providers’ own privacy practices.'
+                  : 'La carga de tipografías web (Google Fonts) y los enlaces externos que decidas abrir (WhatsApp, SMS, llamada o redes sociales) operan bajo las políticas de privacidad de cada proveedor.'}
+              </li>
             </ul>
           </section>
         </div>

@@ -1,13 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, MessageCircle, Phone, RefreshCw } from 'lucide-react';
-import { AdminPanel } from './components/AdminPanel';
 import { CatalogView } from './components/CatalogView';
+
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
+);
 import { ContactModal } from './components/ContactModal';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
 import { NavigationDrawer } from './components/NavigationDrawer';
+import { NotFoundView } from './components/NotFoundView';
+import { PoliciesView } from './components/PoliciesView';
 import { ProductDetailView } from './components/ProductDetailView';
 import { buildCategoryMap, DEFAULT_CATEGORIES } from './data/categories';
 import { DEFAULT_SETTINGS, SEED_GALLERY, SEED_PRODUCTS, SEED_REVIEWS } from './data/seedData';
@@ -21,12 +26,21 @@ import {
   CatalogNavOptions,
   SelectedVariantSummary,
 } from './utils/contact';
+import {
+  buildAbsoluteOrigin,
+  buildBreadcrumbJsonLd,
+  buildLocalBusinessJsonLd,
+  buildProductJsonLd,
+  updateRouteSeo,
+} from './utils/seo';
 
 type RouteState =
   | { view: 'home' }
   | { view: 'catalog'; categoryId?: CategoryId }
   | { view: 'product'; slug: string }
-  | { view: 'admin' };
+  | { view: 'policies' }
+  | { view: 'admin' }
+  | { view: 'not_found'; path: string };
 
 function parseLocation(): RouteState {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -37,25 +51,35 @@ function parseLocation(): RouteState {
     return { view: 'product', slug: decodeURIComponent(queryProduct) };
   }
 
+  if (path === '/') {
+    return { view: 'home' };
+  }
+
   if (path === '/admin') {
     return { view: 'admin' };
   }
 
+  if (path === '/politicas') {
+    return { view: 'policies' };
+  }
+
   if (path.startsWith('/producto/')) {
-    const slug = decodeURIComponent(path.replace('/producto/', ''));
-    return { view: 'product', slug };
+    const slug = decodeURIComponent(path.replace('/producto/', '')).trim();
+    if (slug) return { view: 'product', slug };
+    return { view: 'not_found', path };
   }
 
   if (path.startsWith('/categoria/')) {
-    const cat = decodeURIComponent(path.replace('/categoria/', ''));
-    return { view: 'catalog', categoryId: cat };
+    const cat = decodeURIComponent(path.replace('/categoria/', '')).trim();
+    if (cat) return { view: 'catalog', categoryId: cat };
+    return { view: 'not_found', path };
   }
 
   if (path === '/catalogo') {
     return { view: 'catalog' };
   }
 
-  return { view: 'home' };
+  return { view: 'not_found', path };
 }
 
 export const App: React.FC = () => {
@@ -158,30 +182,165 @@ export const App: React.FC = () => {
     [products, visibleCategoryIds]
   );
 
+  // Dynamic per-route <title>, <meta description>, <link canonical>, robots, and JSON-LD schema
   useEffect(() => {
     const catMap = buildCategoryMap(categories);
+    const origin = buildAbsoluteOrigin(settings.domain);
+    const businessSchema = buildLocalBusinessJsonLd(settings);
+
+    if (route.view === 'admin') {
+      updateRouteSeo({
+        title: `Admin | ${settings.businessName}`,
+        description: `Panel privado de administración — ${settings.businessName}`,
+        canonicalPath: '/admin',
+        domain: settings.domain,
+        robots: 'noindex, nofollow',
+        jsonLd: businessSchema,
+      });
+      return;
+    }
+
+    if (route.view === 'not_found') {
+      updateRouteSeo({
+        title: `404 | ${settings.businessName}`,
+        description: t.notFoundDesc,
+        canonicalPath: '/',
+        domain: settings.domain,
+        robots: 'noindex, nofollow',
+        jsonLd: businessSchema,
+      });
+      return;
+    }
+
+    if (route.view === 'policies') {
+      updateRouteSeo({
+        title: `${t.policiesTitle} | ${settings.businessName}`,
+        description:
+          lang === 'en'
+            ? 'Private appointment policy in Provo, Utah, nationwide US shipping, return & custom order terms, and cookie-free privacy notice.'
+            : 'Políticas de citas privadas en Provo, Utah, envíos a todo EE. UU., devoluciones, trabajos sobre pedido y aviso de privacidad sin cookies.',
+        canonicalPath: '/politicas',
+        domain: settings.domain,
+        jsonLd: [
+          businessSchema,
+          buildBreadcrumbJsonLd(origin, [
+            { name: t.home, path: '/' },
+            { name: t.policiesTitle, path: '/politicas' },
+          ]),
+        ],
+      });
+      return;
+    }
+
     if (route.view === 'product') {
       const prod = publicProducts.find((p) => p.slug === route.slug);
       if (prod) {
-        document.title = `${lang === 'en' && prod.nameEn ? prod.nameEn : prod.nameEs} | ${settings.businessName}`;
+        const prodName = lang === 'en' && prod.nameEn ? prod.nameEn : prod.nameEs;
+        const prodDescRaw =
+          (lang === 'en' && prod.descriptionEn ? prod.descriptionEn : prod.descriptionEs)
+            .replace(/\s+/g, ' ')
+            .trim();
+        const prodDesc =
+          prodDescRaw.length > 155 ? `${prodDescRaw.slice(0, 152)}...` : prodDescRaw;
+        const cat = catMap[prod.categoryId];
+        updateRouteSeo({
+          title: `${prodName} | ${settings.businessName}`,
+          description: prodDesc,
+          canonicalPath: `/producto/${prod.slug}`,
+          domain: settings.domain,
+          jsonLd: buildProductJsonLd(prod, cat, lang, settings),
+        });
         return;
       }
-    } else if (route.view === 'catalog' && route.categoryId) {
-      if (route.categoryId === 'frenos') {
-        document.title = `${lang === 'en' ? 'Bits' : 'Frenos'} | ${settings.businessName}`;
-        return;
+      if (!initialLoading) {
+        updateRouteSeo({
+          title: `${lang === 'es' ? 'Artículo no encontrado' : 'Product not found'} | ${settings.businessName}`,
+          description: t.notFoundDesc,
+          canonicalPath: '/catalogo',
+          domain: settings.domain,
+          robots: 'noindex, nofollow',
+          jsonLd: businessSchema,
+        });
       }
-      const cat = catMap[route.categoryId];
-      if (cat && cat.visible) {
-        document.title = `${lang === 'en' ? cat.nameEn : cat.nameEs} | ${settings.businessName}`;
-        return;
-      }
-    } else if (route.view === 'admin') {
-      document.title = `Admin | ${settings.businessName}`;
       return;
     }
-    document.title = `${settings.businessName} | Provo, Utah`;
-  }, [route, publicProducts, categories, lang, settings.businessName]);
+
+    if (route.view === 'catalog') {
+      if (route.categoryId === 'frenos') {
+        const bitsTitle = lang === 'en' ? 'Bits' : 'Frenos';
+        updateRouteSeo({
+          title: `${bitsTitle} | ${settings.businessName}`,
+          description:
+            lang === 'en'
+              ? 'Charro and performance horse bits in Provo, Utah with nationwide US shipping.'
+              : 'Frenos charros y deportivos para caballo en Provo, Utah con envíos a todo Estados Unidos.',
+          canonicalPath: '/categoria/frenos',
+          domain: settings.domain,
+          jsonLd: [
+            businessSchema,
+            buildBreadcrumbJsonLd(origin, [
+              { name: t.home, path: '/' },
+              { name: t.allCatalog, path: '/catalogo' },
+              { name: bitsTitle, path: '/categoria/frenos' },
+            ]),
+          ],
+        });
+        return;
+      }
+
+      if (route.categoryId) {
+        const cat = catMap[route.categoryId];
+        if (cat && cat.visible) {
+          const catName = lang === 'en' ? cat.nameEn : cat.nameEs;
+          const catDesc = lang === 'en' ? cat.descriptionEn : cat.descriptionEs;
+          updateRouteSeo({
+            title: `${catName} | ${settings.businessName}`,
+            description: catDesc,
+            canonicalPath: `/categoria/${cat.id}`,
+            domain: settings.domain,
+            jsonLd: [
+              businessSchema,
+              buildBreadcrumbJsonLd(origin, [
+                { name: t.home, path: '/' },
+                { name: t.allCatalog, path: '/catalogo' },
+                { name: catName, path: `/categoria/${cat.id}` },
+              ]),
+            ],
+          });
+          return;
+        }
+      }
+
+      updateRouteSeo({
+        title: `${t.catalogTitle} | ${settings.businessName}`,
+        description:
+          lang === 'en'
+            ? 'Browse handcrafted adult Charro saddles, horse bits, spurs, fine tack, and leather dog collars in Provo, Utah. Nationwide US shipping.'
+            : 'Explora monturas charras para adulto, frenos, espuelas, talabartería y accesorios de piel para perro en Provo, Utah. Envíos a todo EE. UU.',
+        canonicalPath: '/catalogo',
+        domain: settings.domain,
+        jsonLd: [
+          businessSchema,
+          buildBreadcrumbJsonLd(origin, [
+            { name: t.home, path: '/' },
+            { name: t.allCatalog, path: '/catalogo' },
+          ]),
+        ],
+      });
+      return;
+    }
+
+    updateRouteSeo({
+      title: `${settings.businessName} | ${lang === 'en' ? 'Saddles & Fine Tack in Provo, Utah' : 'Monturas y Talabartería en Provo, Utah'}`,
+      description:
+        lang === 'en'
+          ? 'Charro saddles, horse bits, adult fine tack, and leather dog accessories in Provo, Utah. Fair direct pricing, custom orders, and nationwide US shipping.'
+          : 'Monturas charras, frenos, talabartería para adulto y accesorios de piel para perro en Provo, Utah. Precios directos y accesibles, sobre pedido y envíos a todo EE. UU.',
+      canonicalPath: '/',
+      domain: settings.domain,
+      jsonLd: businessSchema,
+    });
+  }, [route, publicProducts, categories, lang, settings, initialLoading, t]);
 
   const saveCurrentScroll = () => {
     const key = window.location.pathname + window.location.search;
@@ -202,6 +361,7 @@ export const App: React.FC = () => {
   };
 
   const handleNavigateHome = () => navigate({ view: 'home' }, '/');
+  const handleNavigatePolicies = () => navigate({ view: 'policies' }, '/politicas');
 
   const handleNavigateCatalog = (
     categoryId?: CategoryId,
@@ -278,19 +438,27 @@ export const App: React.FC = () => {
     }
   };
 
-  // Admin always sees FULL products & categories (including hidden categories so Salo can unhide them)
+  // Admin always sees FULL products & categories (lazy-loaded so public buyers never download admin/QR bundle!)
   if (route.view === 'admin') {
     return (
-      <AdminPanel
-        products={products}
-        categories={categories}
-        reviews={reviews}
-        gallery={gallery}
-        settings={settings}
-        loadError={loadError}
-        onRefreshData={refreshData}
-        onExitAdmin={handleNavigateHome}
-      />
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#0a0a0a] text-white flex items-center justify-center">
+            <p className="text-sm text-neutral-400">Cargando panel...</p>
+          </div>
+        }
+      >
+        <AdminPanel
+          products={products}
+          categories={categories}
+          reviews={reviews}
+          gallery={gallery}
+          settings={settings}
+          loadError={loadError}
+          onRefreshData={refreshData}
+          onExitAdmin={handleNavigateHome}
+        />
+      </Suspense>
     );
   }
 
@@ -328,6 +496,7 @@ export const App: React.FC = () => {
         categories={categories}
         onNavigateHome={handleNavigateHome}
         onNavigateCatalog={handleNavigateCatalog}
+        onNavigatePolicies={handleNavigatePolicies}
         onScrollToSection={handleScrollToSection}
         onOpenContact={() => setContactModal({ open: true, context: 'general' })}
       />
@@ -407,6 +576,7 @@ export const App: React.FC = () => {
                 selectedCategory={route.categoryId}
                 searchFocusToken={catalogSearchFocusToken}
                 previousCategory={previousCategory}
+                onNavigateHome={handleNavigateHome}
                 onSelectCategory={handleNavigateCatalog}
                 onSelectProduct={handleSelectProduct}
               />
@@ -419,10 +589,29 @@ export const App: React.FC = () => {
                 categories={categories}
                 lang={lang}
                 settings={settings}
+                onNavigateHome={handleNavigateHome}
                 onBack={handleProductBack}
                 onNavigateCatalog={handleNavigateCatalog}
                 onSelectProduct={(slug) => handleSelectProduct(slug)}
                 onActiveSelectionChange={setActiveProductSelection}
+              />
+            )}
+
+            {route.view === 'policies' && (
+              <PoliciesView
+                lang={lang}
+                settings={settings}
+                onNavigateHome={handleNavigateHome}
+                onNavigateCatalog={() => handleNavigateCatalog()}
+              />
+            )}
+
+            {route.view === 'not_found' && (
+              <NotFoundView
+                lang={lang}
+                settings={settings}
+                onNavigateHome={handleNavigateHome}
+                onNavigateCatalog={() => handleNavigateCatalog()}
               />
             )}
 
@@ -467,6 +656,7 @@ export const App: React.FC = () => {
           categories={categories}
           settings={settings}
           onNavigateCatalog={handleNavigateCatalog}
+          onNavigatePolicies={handleNavigatePolicies}
         />
       </div>
 

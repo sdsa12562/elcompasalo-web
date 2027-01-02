@@ -41,6 +41,8 @@ insert into public.categories (
   ('accesorios-perros', 'Accesorios para Perros', 'Dog Accessories', 'Gran variedad de collares (más de 1,000 disponibles), correas (leash) y pecheras artesanales.', 'Huge selection of 1,000+ handcrafted dog collars, heavy-duty leashes, and harnesses.', 'perros', false, '["perro","perros","dog","collar","collares","leash","correa","correas","pechera","pecheras","arnes","mascota"]'::jsonb, '/images/collar-perro.jpg', 13, true)
 on conflict (id) do nothing;
 
+create index if not exists idx_categories_sort_order on public.categories (sort_order);
+
 -- 2. Tabla de Productos (con variaciones de talla, color, tipo, material y ancho)
 create table if not exists public.products (
   id text primary key,
@@ -78,6 +80,7 @@ alter table public.products
 create index if not exists idx_products_category_id on public.products (category_id);
 create index if not exists idx_products_status on public.products (status);
 create index if not exists idx_products_slug on public.products (slug);
+create index if not exists idx_products_created_at on public.products (created_at desc);
 create unique index if not exists idx_products_sku_unique on public.products (upper(trim(sku)));
 
 -- 3. Tabla de Reseñas de Clientes
@@ -165,10 +168,19 @@ create policy "Admin write settings" on public.site_settings for all
 
 -- ============================================================================
 -- Bucket de Almacenamiento para Fotos (1 GB gratis = ~8,000 fotos comprimidas)
+-- Límite de 2 MB por foto y solo tipos de imagen permitidos
 -- ============================================================================
-insert into storage.buckets (id, name, public)
-values ('catalog-images', 'catalog-images', true)
-on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'catalog-images',
+  'catalog-images',
+  true,
+  2097152,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "Public view catalog images" on storage.objects;
 create policy "Public view catalog images"

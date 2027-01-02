@@ -16,6 +16,27 @@
   body {
     overflow-x: hidden;
   }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid #0a0a0a;
+    outline-offset: 2px;
+  }
+
+  header a:focus-visible,
+  header button:focus-visible,
+  footer a:focus-visible,
+  footer button:focus-visible,
+  .bg-\[\#0a0a0a\] a:focus-visible,
+  .bg-\[\#0a0a0a\] button:focus-visible,
+  .bg-\[\#0e0e0e\] a:focus-visible,
+  .bg-\[\#0e0e0e\] button:focus-visible {
+    outline-color: #ffffff;
+  }
 }
 
 .font-display {

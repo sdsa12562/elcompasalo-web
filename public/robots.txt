@@ -1,0 +1,7 @@
+# Horse Accesorios El Compa Salo — robots.txt
+# Search engines and AI assistants are welcome to index public catalog pages.
+User-agent: *
+Allow: /
+Disallow: /admin
+
+Sitemap: https://elcompasalo.com/sitemap.xml

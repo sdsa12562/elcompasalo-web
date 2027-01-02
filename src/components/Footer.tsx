@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { ArrowUpRight, MapPin, MessageCircle, Phone, QrCode, X } from 'lucide-react';
+import { ArrowUpRight, Mail, MapPin, MessageCircle, Phone, QrCode, X } from 'lucide-react';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language, SiteSettings } from '../types';
 import { buildGeneralWhatsAppMessage, buildTelHref, buildWhatsAppHref } from '../utils/contact';
@@ -10,9 +10,16 @@ interface FooterProps {
   categories: Category[];
   settings: SiteSettings;
   onNavigateCatalog: (category?: CategoryId) => void;
+  onNavigatePolicies: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ lang, categories, settings, onNavigateCatalog }) => {
+export const Footer: React.FC<FooterProps> = ({
+  lang,
+  categories,
+  settings,
+  onNavigateCatalog,
+  onNavigatePolicies,
+}) => {
   const t = getT(lang);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrExpanded, setQrExpanded] = useState(false);
@@ -69,6 +76,17 @@ export const Footer: React.FC<FooterProps> = ({ lang, categories, settings, onNa
                     <ArrowUpRight className="w-3.5 h-3.5 text-neutral-500 group-hover:text-white transition-colors" />
                   </a>
                 </div>
+                {settings.email && (
+                  <div>
+                    <a
+                      href={`mailto:${settings.email.trim()}`}
+                      className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-300 hover:text-white transition-colors"
+                    >
+                      <Mail className="w-4 h-4 text-neutral-400 shrink-0" aria-hidden="true" />
+                      <span>{settings.email.trim()}</span>
+                    </a>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -164,11 +182,18 @@ export const Footer: React.FC<FooterProps> = ({ lang, categories, settings, onNa
           </div>
         </div>
 
-        {/* Clean Bottom Copyright */}
-        <div className="mt-12 pt-6 border-t border-white/10 text-center sm:text-left text-xs text-neutral-500">
+        {/* Clean Bottom Copyright & Policies Link */}
+        <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
           <p>
             © {new Date().getFullYear()} {settings.businessName}. {t.footerRights}
           </p>
+          <button
+            type="button"
+            onClick={onNavigatePolicies}
+            className="text-neutral-300 hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
+          >
+            {t.policiesMenu}
+          </button>
         </div>
       </div>
 

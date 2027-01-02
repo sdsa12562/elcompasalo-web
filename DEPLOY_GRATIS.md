@@ -15,7 +15,7 @@ Esto permite entrar desde el celular a `elcompasalo.com/admin`, subir fotos dire
 1. Crea una cuenta gratis en [supabase.com](https://supabase.com) (no requiere tarjeta).
 2. Crea un nuevo proyecto llamado `elcompasalo`.
 3. En el menú izquierdo entra a **SQL Editor**, copia y pega todo el archivo `supabase/schema.sql` de este proyecto y presiona **Run**.
-   - Esto crea automáticamente las tablas `categories` (con las 14 categorías base precargadas), `products` (con `variations` y código `sku` único), `reviews`, `gallery_photos`, `site_settings`, las políticas de seguridad y el bucket público `catalog-images`.
+   - Esto crea automáticamente las tablas `categories` (con las 14 categorías base precargadas), `products` (con `variations`, índices y código `sku` único), `reviews`, `gallery_photos`, `site_settings`, las políticas de seguridad y el bucket público `catalog-images` (con límite de 2 MB y solo JPG/PNG/WebP).
 4. Crea la cuenta de administrador:
    - Ve a **Authentication → Users → Add user → Create new user**.
    - Pon el correo y contraseña del administrador (y marca **Auto Confirm User**).
@@ -28,33 +28,37 @@ Esto permite entrar desde el celular a `elcompasalo.com/admin`, subir fotos dire
 ---
 
 ## Paso 3: Publicar GRATIS en Cloudflare Pages ($0/mes) + Vistas Previas de Facebook/WhatsApp
-Recomendamos **Cloudflare Pages** porque además de ser gratuito e ilimitado en ancho de banda, activa automáticamente nuestra función `functions/producto/[slug].ts` para que **cada enlace de producto compartido en Facebook y WhatsApp muestre su foto real, título y precio**.
+Recomendamos **Cloudflare Pages** porque además de ser gratuito e ilimitado en ancho de banda, activa automáticamente nuestra función `functions/producto/[slug].ts` para que **cada enlace de producto compartido en Facebook y WhatsApp muestre su foto real, título y precio** (y bloquea vistas previas públicas si ocultas una categoría).
 
 1. Sube este proyecto a un repositorio en **GitHub**.
 2. Entra a [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages → Create → Pages → Connect to Git**.
 3. Configuración de build:
    - **Build command:** `npm run build`
    - **Build output directory:** `dist`
-4. En **Settings → Environment Variables (Production y Preview)** agrega estas 2 variables (las usan tanto el sitio web como la función de vistas previas `functions/producto/[slug].ts`):
+4. En **Settings → Environment Variables (Production y Preview)** agrega estas 2 variables:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-5. Presiona **Deploy**. En menos de 1 minuto la página estará en vivo.
+5. Presiona **Deploy**. En menos de 1 minuto la página estará en vivo con cabeceras de seguridad/caché (`public/_headers`), `robots.txt`, `sitemap.xml` y `llms.txt`.
 6. Conecta tu dominio `elcompasalo.com` en **Custom Domains** (SSL/HTTPS incluido gratis).
 
 > **Tip para verificar vistas previas de Facebook:** Una vez publicada en `elcompasalo.com`, pega cualquier enlace `/producto/...` en [Meta Sharing Debugger](https://developers.facebook.com/tools/debug/) y confirma que aparezca la foto principal del artículo, su nombre y su precio en USD.
 
 ---
 
-## Paso 4: Empezar a subir inventario real
-1. Cuando Supabase está conectado, la base de datos inicia **limpia y lista para producción** (sin productos ni reseñas de ejemplo, pero ya con las 14 categorías listas). Los datos de prueba solo aparecen en el modo local sin base de datos.
-2. Entra en privado desde el celular a **`https://elcompasalo.com/admin`** (guárdalo con *"Agregar a pantalla de inicio"* para que parezca una app propia con el ícono del caballo).
-3. Empieza a subir el inventario real desde **Productos → Agregar Producto** (usa **Duplicar** para crear borradores rápidos de artículos parecidos y **Portada** para elegir la foto principal).
+## Paso 4: Analíticas sin cookies, Monitoreo y Respaldos (Recomendado antes de lanzar)
+1. **Cloudflare Web Analytics ($0/mes, sin cookies):**
+   - En Cloudflare Pages → **Metrics → Web Analytics → Enable**. No coloca cookies ni requiere banner de consentimiento y respeta completamente `/politicas`.
+2. **Monitoreo de disponibilidad + evitar pausa en Supabase Free Tier ($0/mes):**
+   - Los proyectos gratis de Supabase se pausan tras 7 días sin actividad. Crea un monitor gratuito en [UptimeRobot](https://uptimerobot.com) o [Better Stack](https://betterstack.com) que revise `https://elcompasalo.com/` y una lectura ligera cada 5–15 minutos para recibir alertas si algo falla y mantener la base de datos activa.
+3. **Protección contra abuso (Rate Limiting):**
+   - En Cloudflare → **Security → WAF → Rate limiting rules**, agrega una regla gratuita para `/producto/*` (ej. máx. 120 solicitudes/min por IP) para proteger los límites de consultas gratis.
+4. **Respaldo y prueba de restauración:**
+   - Antes de subir el inventario completo, verifica en Supabase → **Table Editor → Export to CSV** (o respaldo SQL manual mensual) y haz una prueba de carga/edición con 2 dispositivos (celular + computadora).
 
 ---
 
-## Paso 5: Descargar los Códigos QR para Posters en Provo y el Carro
-1. Dentro de `/admin`, abre la pestaña **QR / Links**.
-2. Descarga gratis y en alta definición:
-   - **Poster para Provo** (PNG `1200×1600`, listo para imprimir en FedEx / Office Depot / Staples)
-   - **Calcomanía para Carro / Remolque** (PNG horizontal `1500×620`)
-   - **Enlaces directos para Facebook** (en **Productos → •••**, cada artículo tiene su opción **"Copiar link FB"** que copia el enlace directo con vista previa real).
+## Paso 5: Subir inventario real y descargar Códigos QR
+1. Con Supabase conectado, la base de datos inicia **limpia y lista para producción** (sin productos ni reseñas de ejemplo, con las 14 categorías listas).
+2. Entra en privado desde el celular a **`https://elcompasalo.com/admin`** y agrégalo a la pantalla de inicio.
+3. Sube fotos reales desde **Productos → AGREGAR PRODUCTO** (usa **Duplicar** para crear borradores rápidos y **Portada** para elegir la foto principal).
+4. En **QR / Links**, descarga gratis en alta definición el **Poster para Provo** (`1200×1600`) y la **Calcomanía para Carro / Remolque** (`1500×620`).

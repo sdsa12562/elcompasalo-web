@@ -1,12 +1,39 @@
+const MAX_RAW_UPLOAD_BYTES = 12 * 1024 * 1024; // 12 MB pre-compression cap
+const MAX_COMPRESSED_BYTES = 2 * 1024 * 1024; // 2 MB post-compression cap (matches Supabase bucket limit)
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+
 /**
- * Automatically resizes and compresses phone camera photos in the browser
- * so uploads are fast on cellular data and stay tiny (~90-150 KB each) for free storage.
+ * Validates file type & size, then resizes and compresses phone camera photos in the browser
+ * so uploads stay fast on cellular data and small (~90-180 KB each) for free storage.
  */
 export async function compressImageFile(
   file: File,
   maxDimension = 1280,
   quality = 0.82
 ): Promise<{ blob: Blob; dataUrl: string }> {
+  const mime = (file.type || '').toLowerCase();
+  const hasAllowedMime = mime !== '' && ALLOWED_IMAGE_MIME_TYPES.has(mime);
+  const hasAllowedExt = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '');
+
+  if (!hasAllowedMime && !hasAllowedExt) {
+    throw new Error(
+      'Formato no permitido. Sube solo imágenes JPG, PNG, WebP o HEIC desde tu cámara o galería.'
+    );
+  }
+
+  if (file.size > MAX_RAW_UPLOAD_BYTES) {
+    throw new Error(
+      'La foto supera el límite máximo de 12 MB. Elige una imagen más ligera o tómala en resolución estándar.'
+    );
+  }
+
   const imageBitmap = await createImageBitmap(file);
   const { width, height } = imageBitmap;
 
@@ -28,7 +55,8 @@ export async function compressImageFile(
   canvas.height = targetH;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error('Could not initialize image canvas');
+    imageBitmap.close();
+    throw new Error('No se pudo inicializar el compresor de imágenes.');
   }
 
   // White backdrop in case user uploads a transparent PNG
@@ -39,16 +67,22 @@ export async function compressImageFile(
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error('Image compression failed'))),
+      (b) => (b ? resolve(b) : reject(new Error('No se pudo comprimir la imagen.'))),
       'image/jpeg',
       quality
     );
   });
 
+  if (blob.size > MAX_COMPRESSED_BYTES) {
+    throw new Error(
+      'La imagen comprimida aún supera 2 MB. Intenta con una foto más pequeña.'
+    );
+  }
+
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Could not read compressed image'));
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen comprimida.'));
     reader.readAsDataURL(blob);
   });
 

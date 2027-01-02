@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { buildCategoryMap } from '../data/categories';
 import { getT } from '../i18n/translations';
 import { Category, CategoryId, Language, Product } from '../types';
@@ -23,9 +23,12 @@ interface CatalogViewProps {
   selectedCategory?: CategoryId;
   searchFocusToken: number;
   previousCategory?: CategoryId;
+  onNavigateHome: () => void;
   onSelectCategory: (categoryId?: CategoryId, options?: CatalogNavOptions) => void;
   onSelectProduct: (slug: string, selection?: SelectedVariantSummary) => void;
 }
+
+const CATALOG_PAGE_SIZE = 24;
 
 type SortMode = 'newest' | 'price_asc' | 'price_desc';
 type PriceBand = 'all' | 'under_50' | '50_150' | '150_500' | 'over_500';
@@ -65,6 +68,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   selectedCategory,
   searchFocusToken,
   previousCategory,
+  onNavigateHome,
   onSelectCategory,
   onSelectProduct,
 }) => {
@@ -85,6 +89,22 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const [sortBy, setSortBy] = useState<SortMode>(initialParams.orden);
   const [availableOnly, setAvailableOnly] = useState(initialParams.disponible);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(CATALOG_PAGE_SIZE);
+
+  // Reset pagination whenever filters/search/sort change
+  useEffect(() => {
+    setVisibleLimit(CATALOG_PAGE_SIZE);
+  }, [
+    selectedCategory,
+    search,
+    selectedType,
+    selectedSize,
+    selectedColor,
+    selectedMaterial,
+    priceBand,
+    sortBy,
+    availableOnly,
+  ]);
 
   // Focus on-page search input when user taps magnifying glass in Header while on Catalog
   useEffect(() => {
@@ -525,13 +545,55 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
     <>
       <div className="min-h-[70vh] bg-white animate-fade-up">
         {/* Compact Light Merchandise-First Header */}
-        <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-5 pb-3 sm:pt-8 sm:pb-5 space-y-3.5">
+        <section className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-4 pb-3 sm:pt-7 sm:pb-5 space-y-3">
+          {/* Compact Semantic Breadcrumb */}
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-600"
+          >
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="hover:text-neutral-950 transition-colors cursor-pointer"
+            >
+              {t.home}
+            </button>
+            <ChevronRight className="w-3 h-3 text-neutral-400 shrink-0" aria-hidden="true" />
+            {selectedCategory && !isSelectedCategoryHidden ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleCategorySwitch(undefined)}
+                  className="hover:text-neutral-950 transition-colors cursor-pointer"
+                >
+                  {t.catalogTitle}
+                </button>
+                <ChevronRight className="w-3 h-3 text-neutral-400 shrink-0" aria-hidden="true" />
+                <span className="text-neutral-950 font-semibold truncate" aria-current="page">
+                  {isFrenosCombined
+                    ? t.allBitsLabel
+                    : activeCategory?.id === 'accesorios-perros' && isCompactMobile
+                      ? t.dogsShortTitle
+                      : activeCategory
+                        ? lang === 'en'
+                          ? activeCategory.nameEn
+                          : activeCategory.nameEs
+                        : t.catalogTitle}
+                </span>
+              </>
+            ) : (
+              <span className="text-neutral-950 font-semibold" aria-current="page">
+                {t.catalogTitle}
+              </span>
+            )}
+          </nav>
+
           {/* Row 1: Serif Title left (clean wrap, never clips) | Count right */}
           <div className="flex items-baseline justify-between gap-3">
             <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-neutral-950 leading-tight">
               {renderCatalogHeading()}
             </h1>
-            <p className="text-xs sm:text-sm font-medium text-neutral-500 shrink-0 whitespace-nowrap">
+            <p className="text-xs sm:text-sm font-medium text-neutral-600 shrink-0 whitespace-nowrap">
               {t.showingProducts(totalShown)}
             </p>
           </div>
@@ -808,7 +870,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           ) : primaryProducts.length > 0 ? (
             <>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-                {primaryProducts.map((product) => (
+                {primaryProducts.slice(0, visibleLimit).map((product) => (
                   <ProductCard
                     key={product.id}
                     product={product}
@@ -825,6 +887,18 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   />
                 ))}
               </div>
+
+              {primaryProducts.length > visibleLimit && (
+                <div className="mt-7 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit((n) => n + CATALOG_PAGE_SIZE)}
+                    className="px-6 py-3 border border-neutral-950 bg-white hover:bg-neutral-950 hover:text-white text-neutral-950 text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+                  >
+                    {t.loadMoreBtn(primaryProducts.length - visibleLimit)}
+                  </button>
+                </div>
+              )}
 
               {/* Cleanly separated Made-to-Order section when Solo disponibles is active */}
               {madeToOrderProducts.length > 0 && (
@@ -853,7 +927,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 </div>
               )}
 
-              <p className="mt-8 text-center text-[11px] text-neutral-500">{t.priceDisclaimer}</p>
+              <p className="mt-8 text-center text-[11px] text-neutral-600">{t.priceDisclaimer}</p>
             </>
           ) : madeToOrderProducts.length > 0 ? (
             <div className="space-y-6">

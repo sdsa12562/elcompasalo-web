@@ -199,6 +199,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editCatNameEs, setEditCatNameEs] = useState('');
   const [editCatNameEn, setEditCatNameEn] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
+
+  // Admin inventory pagination (handles 1,000+ dog collars smoothly on mobile)
+  const [adminVisibleLimit, setAdminVisibleLimit] = useState(30);
 
   // Gallery & Hero upload state
   const [newGalleryCaption, setNewGalleryCaption] = useState('');
@@ -211,6 +215,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [revProduct, setRevProduct] = useState('');
   const [revComment, setRevComment] = useState('');
   const [revRating, setRevRating] = useState(5);
+  const [savingReview, setSavingReview] = useState(false);
 
   // Settings form state
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings>(settings);
@@ -242,6 +247,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       document.body.style.overflow = prev;
     };
   }, [editingProduct]);
+
+  // Reset admin inventory pagination when search/filters change
+  useEffect(() => {
+    setAdminVisibleLimit(30);
+  }, [searchQuery, filterCat, filterStatus]);
 
   // Close open card popover menu on outside click or Escape
   useEffect(() => {
@@ -661,7 +671,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // ---------- Dynamic Category Manager Handlers ----------
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCatNameEs.trim()) return;
+    if (!newCatNameEs.trim() || savingCategory) return;
+    setSavingCategory(true);
     try {
       const baseId = slugify(newCatNameEs.trim()) || `cat-${Date.now()}`;
       const uniqueId = categories.some((c) => c.id === baseId)
@@ -688,6 +699,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       showToast(`Categoría "${created.nameEs}" creada`);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'No se pudo crear la categoría.');
+    } finally {
+      setSavingCategory(false);
     }
   };
 
@@ -788,7 +801,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleAddReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!revName.trim() || !revComment.trim()) return;
+    if (!revName.trim() || !revComment.trim() || savingReview) return;
+    setSavingReview(true);
     try {
       await saveReview({
         id: `rev-${Date.now()}`,
@@ -806,6 +820,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       showToast('Reseña publicada');
     } catch (err) {
       alert(err instanceof Error ? err.message : 'No se pudo publicar la reseña.');
+    } finally {
+      setSavingReview(false);
     }
   };
 
@@ -1156,7 +1172,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             ) : (
               <div className="space-y-3 lg:space-y-2">
-                {visibleProducts.map((p, idx) => {
+                {visibleProducts.slice(0, adminVisibleLimit).map((p, idx) => {
                   const cat = catMap[p.categoryId];
                   const effectiveAvail = getEffectiveProductAvailability(p);
                   const isSold = effectiveAvail === 'sold';
@@ -1334,6 +1350,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                   );
                 })}
+
+                {visibleProducts.length > adminVisibleLimit && (
+                  <div className="pt-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setAdminVisibleLimit((n) => n + 30)}
+                      className="px-6 py-2.5 bg-white border border-neutral-950 text-neutral-950 hover:bg-neutral-950 hover:text-white text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+                    >
+                      Ver más ({visibleProducts.length - adminVisibleLimit} restantes)
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1384,10 +1412,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
               <button
                 type="submit"
-                className="px-6 py-2.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800 inline-flex items-center gap-1.5 cursor-pointer"
+                disabled={savingCategory}
+                className="px-6 py-2.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 <Plus className="w-4 h-4" />
-                <span>Crear categoría</span>
+                <span>{savingCategory ? 'Creando...' : 'Crear categoría'}</span>
               </button>
             </form>
 
@@ -1702,9 +1731,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800 cursor-pointer"
+                    disabled={savingReview}
+                    className="px-5 py-2.5 bg-neutral-950 text-white text-xs font-extrabold uppercase tracking-wider hover:bg-neutral-800 cursor-pointer disabled:opacity-60"
                   >
-                    Publicar
+                    {savingReview ? 'Publicando...' : 'Publicar'}
                   </button>
                 </div>
               </form>
@@ -1893,6 +1923,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       className="w-full p-2.5 text-sm border border-neutral-300"
                     />
                   </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-neutral-600 mb-1">
+                      Correo electrónico público (opcional)
+                    </label>
+                    <input
+                      type="email"
+                      value={settingsDraft.email}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, email: e.target.value })
+                      }
+                      placeholder="contacto@elcompasalo.com"
+                      className="w-full p-2.5 text-sm border border-neutral-300"
+                    />
+                  </div>
                 </div>
 
                 <button
@@ -2018,7 +2062,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         }`}
                       >
                         <div className="relative aspect-square bg-white overflow-hidden">
-                          <img src={img} alt="" className="w-full h-full object-contain" />
+                          <img
+                            src={img}
+                            alt={`Foto del artículo ${idx + 1}`}
+                            className="w-full h-full object-contain"
+                          />
                           {idx === 0 && (
                             <span className="absolute top-1 left-1 px-1.5 py-0.5 text-[10px] font-extrabold uppercase bg-neutral-950 text-white">
                               Portada

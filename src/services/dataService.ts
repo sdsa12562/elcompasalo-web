@@ -15,9 +15,42 @@ const SUPABASE_ANON_KEY =
 
 export const isCloudConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
+const REQUEST_TIMEOUT_MS = 12000;
+
+/** Wraps browser fetch with an AbortController timeout so hung cloud calls recover gracefully */
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  const externalSignal = init?.signal;
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+  }
+
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error('La conexión tardó demasiado en responder. Intenta de nuevo.');
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}
+
 let defaultSupabaseClient: SupabaseClient | null = null;
 if (isCloudConfigured && SUPABASE_URL && SUPABASE_ANON_KEY) {
-  defaultSupabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  defaultSupabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    global: { fetch: fetchWithTimeout },
+  });
 }
 
 // Local browser storage keys (strictly for offline/preview Demo Mode before Supabase is linked)

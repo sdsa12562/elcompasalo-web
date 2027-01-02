@@ -71,6 +71,18 @@ function toAbsoluteUrl(urlOrPath: string | undefined, origin: string): string {
   return `${origin}${urlOrPath.startsWith('/') ? '' : '/'}${urlOrPath}`;
 }
 
+const EDGE_FETCH_TIMEOUT_MS = 4000;
+
+async function fetchWithEdgeTimeout(url: string, headers: Record<string, string>): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), EDGE_FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, { headers, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function onRequestGet(context: CfEventContext): Promise<Response> {
   const response = await context.next();
   const contentType = response.headers.get('content-type') || '';
@@ -108,9 +120,10 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
       slug
     )}&select=category_id,name_es,description_es,price_mode,price_usd,images,sku,status&limit=1`;
 
-    const res = await fetch(apiUrl, { headers });
+    const res = await fetchWithEdgeTimeout(apiUrl, headers);
 
     if (!res.ok) {
+      console.error('[og-preview] Supabase products query failed:', res.status);
       return response;
     }
 
@@ -125,8 +138,9 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
       const catUrl = `${supabaseUrl}/rest/v1/categories?id=eq.${encodeURIComponent(
         product.category_id
       )}&select=visible&limit=1`;
-      const catRes = await fetch(catUrl, { headers });
+      const catRes = await fetchWithEdgeTimeout(catUrl, headers);
       if (!catRes.ok) {
+        console.error('[og-preview] Supabase category visibility check failed:', catRes.status);
         return response;
       }
       const catRows = (await catRes.json()) as SupabaseCategoryVisibility[];
@@ -150,10 +164,15 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
     const ogImage = toAbsoluteUrl(product.images?.[0], origin);
     const ogUrl = `${origin}/producto/${encodeURIComponent(slug)}`;
 
-    return new HTMLRewriter()
+    const rewritten = new HTMLRewriter()
       .on('title', {
         element(el) {
           el.setInnerContent(pageTitle);
+        },
+      })
+      .on('link[rel="canonical"]', {
+        element(el) {
+          el.setAttribute('href', ogUrl);
         },
       })
       .on('meta[name="description"]', {
@@ -197,7 +216,16 @@ export async function onRequestGet(context: CfEventContext): Promise<Response> {
         },
       })
       .transform(response);
-  } catch {
+
+    const outHeaders = new Headers(rewritten.headers);
+    outHeaders.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+    return new Response(rewritten.body, {
+      status: rewritten.status,
+      statusText: rewritten.statusText,
+      headers: outHeaders,
+    });
+  } catch (err) {
+    console.error('[og-preview] Unexpected error:', err instanceof Error ? err.message : 'unknown');
     return response;
   }
 }

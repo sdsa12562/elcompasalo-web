@@ -15,6 +15,12 @@ export const TRANSLATIONS = {
     galleryMenu: 'Galería de Caballos',
     reviewsMenu: 'Opiniones de nuestros clientes',
     contactMenu: 'Contacto y Envíos',
+    policiesMenu: 'Políticas y Privacidad',
+    policiesTitle: 'Políticas de Envío, Pedidos y Privacidad',
+    notFoundTitle: 'Página no encontrada',
+    notFoundDesc:
+      'El enlace que abriste no existe o cambió de dirección. Puedes volver al inicio, explorar el catálogo o llamarnos directamente.',
+    loadMoreBtn: (remaining: number) => `Ver más artículos (${remaining} más)`,
     adminMenu: 'Panel de Administrador',
     heroLocationEyebrow: 'PROVO, UTAH',
     heroTitle: 'MONTURAS Y TALABARTERÍA',
@@ -121,7 +127,7 @@ export const TRANSLATIONS = {
     galleryEyebrow: 'PROVO, UTAH',
     galleryTitle: 'Nuestros caballos y tradición',
     gallerySubtitle:
-      'Más de 3 años ofreciendo monturas y talabartería de excelente calidad al mejor precio del mercado, con citas privadas en Provo y envíos a los 50 estados.',
+      'Más de 3 años ofreciendo monturas y talabartería de excelente calidad a precios directos y accesibles, con citas privadas en Provo y envíos a los 50 estados.',
     reviewsEyebrow: 'CLIENTES VERIFICADOS',
     reviewsTitle: 'Opiniones de nuestros clientes',
     footerAppointment: 'Visitas únicamente con cita previa (sin horario fijo).',
@@ -150,6 +156,12 @@ export const TRANSLATIONS = {
     galleryMenu: 'Horse Gallery',
     reviewsMenu: 'Customer Reviews',
     contactMenu: 'Contact & Shipping',
+    policiesMenu: 'Policies & Privacy',
+    policiesTitle: 'Shipping, Custom Orders & Privacy Policy',
+    notFoundTitle: 'Page not found',
+    notFoundDesc:
+      'The link you opened does not exist or has moved. Return to Home, browse the catalog, or call us directly.',
+    loadMoreBtn: (remaining: number) => `Load more items (${remaining} more)`,
     adminMenu: 'Admin Panel',
     heroLocationEyebrow: 'PROVO, UTAH',
     heroTitle: 'SADDLES & FINE TACK',
@@ -256,7 +268,7 @@ export const TRANSLATIONS = {
     galleryEyebrow: 'PROVO, UTAH',
     galleryTitle: 'Our Horses & Heritage',
     gallerySubtitle:
-      '3+ years offering handcrafted saddles and fine tack at the best market prices, with private appointments in Provo and 50-state US shipping.',
+      '3+ years offering handcrafted saddles and fine tack at fair direct pricing, with private appointments in Provo and 50-state US shipping.',
     reviewsEyebrow: 'VERIFIED BUYERS',
     reviewsTitle: 'Customer Reviews',
     footerAppointment: 'In-person visits by appointment only (no fixed store hours).',

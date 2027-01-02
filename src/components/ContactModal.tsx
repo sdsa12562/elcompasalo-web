@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { CalendarClock, MapPin, MessageCircle, MessageSquare, Phone, Truck, X } from 'lucide-react';
+import { CalendarClock, Mail, MapPin, MessageCircle, MessageSquare, Phone, Truck, X } from 'lucide-react';
 import { getT } from '../i18n/translations';
 import { Language, Product, SiteSettings } from '../types';
 import {
@@ -105,6 +105,9 @@ export const ContactModal: React.FC<ContactModalProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="contact-modal-title"
         className="w-full max-w-md bg-[#0e0e0e] text-white border border-white/15 shadow-2xl overflow-hidden animate-modal-in"
         onClick={(e) => e.stopPropagation()}
       >
@@ -117,7 +120,10 @@ export const ContactModal: React.FC<ContactModalProps> = ({
                   ? t.customOrdersEyebrow
                   : settings.businessName}
             </p>
-            <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-white">
+            <h2
+              id="contact-modal-title"
+              className="mt-1 font-display text-2xl font-bold tracking-tight text-white"
+            >
               {activeProd
                 ? isProdSold || isProdExhausted || hasUnavailableVar
                   ? t.askSimilarBtn
@@ -222,9 +228,20 @@ export const ContactModal: React.FC<ContactModalProps> = ({
               <span>{t.footerAppointment}</span>
             </div>
             <div className="flex items-center gap-2">
-              <Truck className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+              <Truck className="w-3.5 h-3.5 text-neutral-500 shrink-0" aria-hidden="true" />
               <span>{t.footerShipping}</span>
             </div>
+            {settings.email && (
+              <div className="flex items-center gap-2">
+                <Mail className="w-3.5 h-3.5 text-neutral-500 shrink-0" aria-hidden="true" />
+                <a
+                  href={`mailto:${settings.email.trim()}`}
+                  className="text-neutral-300 hover:text-white underline underline-offset-2"
+                >
+                  {settings.email.trim()}
+                </a>
+              </div>
+            )}
           </div>
         </div>
       </div>

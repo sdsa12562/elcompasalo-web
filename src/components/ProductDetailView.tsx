@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronRight,
   Maximize2,
   MessageCircle,
   MessageSquare,
@@ -42,6 +43,7 @@ interface ProductDetailViewProps {
   categories: Category[];
   lang: Language;
   settings: SiteSettings;
+  onNavigateHome: () => void;
   onBack: (fallbackCategoryId?: CategoryId) => void;
   onNavigateCatalog: (categoryId?: CategoryId, options?: CatalogNavOptions) => void;
   onSelectProduct: (slug: string) => void;
@@ -105,6 +107,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   categories,
   lang,
   settings,
+  onNavigateHome,
   onBack,
   onNavigateCatalog,
   onSelectProduct,
@@ -622,20 +625,51 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   return (
     <>
       <div className="bg-white min-h-screen animate-fade-up">
-        {/* 1. Slim Top Bar: ← Monturas | ECS-M002 */}
+        {/* 1. Slim Top Bar with Semantic Breadcrumb: ← Inicio / Monturas | ECS-M002 */}
         <div className="border-b border-neutral-100 bg-white">
           <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-3 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => onBack(product.categoryId)}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-neutral-900 hover:text-neutral-500 transition-colors cursor-pointer min-w-0"
-            >
-              <ArrowLeft className="w-4 h-4 shrink-0" />
-              <span className="sm:hidden truncate">{backButtonCategoryName.mobile}</span>
-              <span className="hidden sm:inline truncate">{backButtonCategoryName.desktop}</span>
-            </button>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 min-w-0 text-xs sm:text-sm">
+              <button
+                type="button"
+                onClick={() => onBack(product.categoryId)}
+                className="inline-flex items-center gap-1.5 font-semibold text-neutral-900 hover:text-neutral-500 transition-colors cursor-pointer min-w-0 sm:hidden"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{backButtonCategoryName.mobile}</span>
+              </button>
 
-            <span className="text-xs font-mono text-neutral-500 shrink-0">{product.sku}</span>
+              <div className="hidden sm:flex items-center gap-1.5 min-w-0 text-xs font-medium text-neutral-600">
+                <button
+                  type="button"
+                  onClick={() => onBack(product.categoryId)}
+                  aria-label={t.backToCatalog}
+                  className="p-1 -ml-1 text-neutral-800 hover:text-neutral-500 transition-colors cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onNavigateHome}
+                  className="hover:text-neutral-950 transition-colors cursor-pointer shrink-0"
+                >
+                  {t.home}
+                </button>
+                <ChevronRight className="w-3.5 h-3.5 text-neutral-400 shrink-0" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => onNavigateCatalog(product.categoryId)}
+                  className="hover:text-neutral-950 transition-colors cursor-pointer truncate"
+                >
+                  {backButtonCategoryName.desktop}
+                </button>
+                <ChevronRight className="w-3.5 h-3.5 text-neutral-400 shrink-0" aria-hidden="true" />
+                <span className="text-neutral-950 font-semibold truncate" aria-current="page">
+                  {title}
+                </span>
+              </div>
+            </nav>
+
+            <span className="text-xs font-mono text-neutral-600 shrink-0">{product.sku}</span>
           </div>
         </div>
 
@@ -1075,7 +1109,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                     {t.deliveryBoxShopCustomService}
                   </p>
                 )}
-                <p className="pt-1 text-[11px] text-neutral-400">{t.priceDisclaimer}</p>
+                <p className="pt-1 text-[11px] text-neutral-600">{t.priceDisclaimer}</p>
               </div>
             </div>
           </div>

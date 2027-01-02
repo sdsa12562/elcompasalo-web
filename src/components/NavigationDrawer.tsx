@@ -12,6 +12,7 @@ interface NavigationDrawerProps {
   categories: Category[];
   onNavigateHome: () => void;
   onNavigateCatalog: (category?: CategoryId, options?: CatalogNavOptions) => void;
+  onNavigatePolicies: () => void;
   onScrollToSection: (sectionId: string) => void;
   onOpenContact: () => void;
 }
@@ -33,6 +34,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
   categories,
   onNavigateHome,
   onNavigateCatalog,
+  onNavigatePolicies,
   onScrollToSection,
   onOpenContact,
 }) => {
@@ -191,6 +193,8 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
       />
 
       <aside
+        role="dialog"
+        aria-modal={open ? 'true' : undefined}
         aria-label={t.menu}
         className={`relative z-10 w-[86%] max-w-[380px] bg-white text-neutral-950 h-full flex flex-col shadow-2xl transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           open ? 'translate-x-0' : '-translate-x-full'
@@ -370,6 +374,19 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                 className="w-full py-3 text-left text-sm font-bold uppercase tracking-[0.06em] text-neutral-700 hover:text-neutral-950 transition-colors cursor-pointer"
               >
                 {t.galleryMenu}
+              </button>
+            </li>
+
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  onNavigatePolicies();
+                  onClose();
+                }}
+                className="w-full py-3 text-left text-sm font-bold uppercase tracking-[0.06em] text-neutral-700 hover:text-neutral-950 transition-colors cursor-pointer"
+              >
+                {t.policiesMenu}
               </button>
             </li>
           </ul>

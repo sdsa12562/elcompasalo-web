@@ -43,16 +43,33 @@ export const HomeView: React.FC<HomeViewProps> = ({
       : DEFAULT_HERO_SLIDES;
 
   const [activeSlide, setActiveSlide] = useState(0);
+  const [outgoingSlide, setOutgoingSlide] = useState<number | null>(null);
+
+  const goToSlide = (nextIdx: number) => {
+    if (nextIdx === activeSlide) return;
+    setOutgoingSlide(activeSlide);
+    setActiveSlide(nextIdx);
+  };
 
   useEffect(() => {
     if (activeSlide >= heroSlides.length) {
       setActiveSlide(0);
+      setOutgoingSlide(null);
     }
   }, [heroSlides.length, activeSlide]);
 
   useEffect(() => {
+    if (outgoingSlide === null) return;
+    const clearTimer = window.setTimeout(() => {
+      setOutgoingSlide(null);
+    }, 1850);
+    return () => window.clearTimeout(clearTimer);
+  }, [outgoingSlide]);
+
+  useEffect(() => {
     if (heroSlides.length <= 1) return;
     const timer = window.setInterval(() => {
+      setOutgoingSlide(activeSlide);
       setActiveSlide((prev) => (prev + 1) % heroSlides.length);
     }, HERO_SLIDE_DURATION_MS);
     return () => window.clearInterval(timer);
@@ -116,11 +133,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="absolute inset-0">
           {heroSlides.map((src, idx) => {
             const isActive = idx === activeSlide;
+            const isOutgoing = idx === outgoingSlide && !isActive;
             return (
               <div
                 key={`${src}-${idx}`}
-                className={`absolute inset-0 transition-opacity duration-[1800ms] ease-in-out ${
-                  isActive ? 'opacity-100 z-[1]' : 'opacity-0 z-0'
+                className={`absolute inset-0 ${
+                  isActive
+                    ? 'opacity-100 z-[1] transition-opacity duration-[1800ms] ease-in-out'
+                    : isOutgoing
+                      ? 'opacity-100 z-0 transition-none'
+                      : 'opacity-0 z-0 transition-none'
                 }`}
               >
                 <img
@@ -128,11 +150,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   alt={`${settings.businessName} ${idx + 1}`}
                   width={1344}
                   height={756}
-                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  loading="eager"
                   fetchPriority={idx === 0 ? 'high' : 'auto'}
-                  decoding="async"
                   className={`w-full h-full object-cover object-center grayscale-[65%] contrast-[1.08] brightness-[0.68] ${
-                    isActive ? 'animate-hero-zoom' : ''
+                    isActive || isOutgoing ? 'animate-hero-zoom' : ''
                   }`}
                 />
               </div>
@@ -197,7 +218,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   aria-label={`${lang === 'es' ? 'Imagen' : 'Slide'} ${idx + 1}`}
-                  onClick={() => setActiveSlide(idx)}
+                  onClick={() => goToSlide(idx)}
                   className="py-1.5 cursor-pointer"
                 >
                   <span className="block relative w-8 sm:w-12 h-[2.5px] bg-white/30 overflow-hidden rounded-full">
@@ -448,7 +469,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   key={photo.id}
                   type="button"
                   onClick={() => setLightboxImage(photo)}
-                  className="group relative aspect-[16/10] bg-neutral-950 overflow-hidden text-left cursor-pointer"
+                  className="group relative aspect-[16/10] bg-neutral-200 overflow-hidden text-left cursor-pointer"
                 >
                   <img
                     src={photo.imageUrl}

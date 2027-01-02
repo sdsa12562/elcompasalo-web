@@ -187,11 +187,12 @@ export const App: React.FC = () => {
     const catMap = buildCategoryMap(categories);
     const origin = buildAbsoluteOrigin(settings.domain);
     const businessSchema = buildLocalBusinessJsonLd(settings);
+    const siteTitle = 'El Compa Salo';
 
     if (route.view === 'admin') {
       updateRouteSeo({
-        title: `Admin | ${settings.businessName}`,
-        description: `Panel privado de administración — ${settings.businessName}`,
+        title: `Admin | ${siteTitle}`,
+        description: `Panel privado de administración de ${settings.businessName}`,
         canonicalPath: '/admin',
         domain: settings.domain,
         robots: 'noindex, nofollow',
@@ -202,7 +203,7 @@ export const App: React.FC = () => {
 
     if (route.view === 'not_found') {
       updateRouteSeo({
-        title: `404 | ${settings.businessName}`,
+        title: `404 | ${siteTitle}`,
         description: t.notFoundDesc,
         canonicalPath: '/',
         domain: settings.domain,
@@ -214,7 +215,7 @@ export const App: React.FC = () => {
 
     if (route.view === 'policies') {
       updateRouteSeo({
-        title: `${t.policiesTitle} | ${settings.businessName}`,
+        title: `${t.policiesTitle} | ${siteTitle}`,
         description:
           lang === 'en'
             ? 'Private appointment policy in Provo, Utah, nationwide US shipping, return & custom order terms, and cookie-free privacy notice.'
@@ -244,7 +245,8 @@ export const App: React.FC = () => {
           prodDescRaw.length > 155 ? `${prodDescRaw.slice(0, 152)}...` : prodDescRaw;
         const cat = catMap[prod.categoryId];
         updateRouteSeo({
-          title: `${prodName} | ${settings.businessName}`,
+          title: `${prodName} | ${siteTitle}`,
+          ogTitle: `${prodName} | ${settings.businessName}`,
           description: prodDesc,
           canonicalPath: `/producto/${prod.slug}`,
           domain: settings.domain,
@@ -254,7 +256,7 @@ export const App: React.FC = () => {
       }
       if (!initialLoading) {
         updateRouteSeo({
-          title: `${lang === 'es' ? 'Artículo no encontrado' : 'Product not found'} | ${settings.businessName}`,
+          title: `${lang === 'es' ? 'Artículo no encontrado' : 'Product not found'} | ${siteTitle}`,
           description: t.notFoundDesc,
           canonicalPath: '/catalogo',
           domain: settings.domain,
@@ -269,7 +271,8 @@ export const App: React.FC = () => {
       if (route.categoryId === 'frenos') {
         const bitsTitle = lang === 'en' ? 'Bits' : 'Frenos';
         updateRouteSeo({
-          title: `${bitsTitle} | ${settings.businessName}`,
+          title: `${bitsTitle} | ${siteTitle}`,
+          ogTitle: `${bitsTitle} | ${settings.businessName}`,
           description:
             lang === 'en'
               ? 'Charro and performance horse bits in Provo, Utah with nationwide US shipping.'
@@ -294,7 +297,8 @@ export const App: React.FC = () => {
           const catName = lang === 'en' ? cat.nameEn : cat.nameEs;
           const catDesc = lang === 'en' ? cat.descriptionEn : cat.descriptionEs;
           updateRouteSeo({
-            title: `${catName} | ${settings.businessName}`,
+            title: `${catName} | ${siteTitle}`,
+            ogTitle: `${catName} | ${settings.businessName}`,
             description: catDesc,
             canonicalPath: `/categoria/${cat.id}`,
             domain: settings.domain,
@@ -312,7 +316,8 @@ export const App: React.FC = () => {
       }
 
       updateRouteSeo({
-        title: `${t.catalogTitle} | ${settings.businessName}`,
+        title: `${t.catalogTitle} | ${siteTitle}`,
+        ogTitle: `${t.catalogTitle} | ${settings.businessName}`,
         description:
           lang === 'en'
             ? 'Browse handcrafted adult Charro saddles, horse bits, spurs, fine tack, and leather dog collars in Provo, Utah. Nationwide US shipping.'
@@ -331,7 +336,8 @@ export const App: React.FC = () => {
     }
 
     updateRouteSeo({
-      title: `${settings.businessName} | ${lang === 'en' ? 'Saddles & Fine Tack in Provo, Utah' : 'Monturas y Talabartería en Provo, Utah'}`,
+      title: siteTitle,
+      ogTitle: `${settings.businessName} | ${lang === 'en' ? 'Saddles & Fine Tack in Provo, Utah' : 'Monturas y Talabartería en Provo, Utah'}`,
       description:
         lang === 'en'
           ? 'Charro saddles, horse bits, adult fine tack, and leather dog accessories in Provo, Utah. Fair direct pricing, custom orders, and nationwide US shipping.'

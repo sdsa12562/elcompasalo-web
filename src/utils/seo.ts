@@ -3,6 +3,7 @@ import { getEffectiveProductAvailability } from './variants';
 
 export interface RouteSeoInput {
   title: string;
+  ogTitle?: string;
   description: string;
   canonicalPath: string;
   domain: string;
@@ -179,7 +180,7 @@ export function updateRouteSeo(input: RouteSeoInput): void {
   document.title = input.title;
   setMetaTag('name', 'description', input.description);
   setMetaTag('name', 'robots', input.robots || 'index, follow');
-  setMetaTag('property', 'og:title', input.title);
+  setMetaTag('property', 'og:title', input.ogTitle || input.title);
   setMetaTag('property', 'og:description', input.description);
   setMetaTag('property', 'og:url', canonicalUrl);
   setCanonicalLink(canonicalUrl);

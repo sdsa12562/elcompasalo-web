@@ -95,7 +95,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           width={960}
           height={960}
           loading="lazy"
-          decoding="async"
           className={`w-full h-full object-contain p-3 sm:p-4 transition-transform duration-300 group-hover:scale-[1.03] ${
             isUnavailable ? 'opacity-50 grayscale' : ''
           }`}
